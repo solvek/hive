@@ -67,7 +67,7 @@ Few tools, short descriptions, plain compact text instead of JSON. A test keeps 
 
 | Tool | Arguments | Does |
 | --- | --- | --- |
-| `list` | ref?, counts?, attrs? | projects, or chapters of a project |
+| `list` | ref?, counts?, attrs? | projects; one project and its chapters; one chapter |
 | `pages` | ref, status?, min_priority?, attrs?, counts?, limit? | pages of a chapter or batch |
 | `define` | project, name?, statuses?, chapters?, priority?, paused? | creates or changes a project and its chapters |
 | `set` | ref, attrs, status? | attributes and status of entities |

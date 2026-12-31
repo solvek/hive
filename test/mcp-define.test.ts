@@ -49,7 +49,7 @@ describe("the define tool", () => {
     const projects = await callTool(handler, "list", {});
     expect(projects.text).toBe('scan "New scans" high paused');
     const chapters = await callTool(handler, "list", { ref: "scan" });
-    expect(chapters.text).toBe("scan-f12 3p\nscan-f13 Births high 2p");
+    expect(chapters.text).toBe('scan "New scans" high paused\nscan-f12 3p\nscan-f13 Births high 2p');
   });
 
   it("answers invalid with the reason when the key is bad", async () => {

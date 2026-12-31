@@ -96,13 +96,20 @@ describe("list", () => {
     );
   });
 
-  it("shows the chapters of a project", async () => {
+  it("shows a project and its chapters", async () => {
     expect((await callTool(handler, "list", { ref: "scan", counts: true, attrs: "*" })).text).toBe(
       [
+        'scan "Old scans" high 5p new:4 "in work":0 done:1 lang=uk',
         'scan-f12 3p new:2 "in work":0 done:1 source="book one\\nbook two"',
         'scan-f13 Births high 2p new:2 "in work":0 done:0',
       ].join("\n"),
     );
+  });
+
+  it("reads the attributes of one project without those of other projects", async () => {
+    const { text } = await callTool(handler, "list", { ref: "scan", attrs: ["lang"] });
+    expect(text.split("\n")[0]).toBe('scan "Old scans" high lang=uk');
+    expect(text).not.toContain("bare");
   });
 
   it("shows one chapter, with names of attributes only", async () => {
@@ -112,7 +119,7 @@ describe("list", () => {
   });
 
   it("says when there is nothing", async () => {
-    expect((await callTool(handler, "list", { ref: "bare" })).text).toBe("no chapters");
+    expect((await callTool(handler, "list", { ref: "bare" })).text).toBe("bare Bare paused");
     const nobody: Actor = { userId: "empty", isAdmin: false };
     const other = mcpHandler(() => Promise.resolve({ db, actor: nobody, client: {} }));
     expect((await callTool(other, "list")).text).toBe("no projects");
