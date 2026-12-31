@@ -2,6 +2,7 @@
 import type { z } from "zod";
 import type { ToolDef } from "../contract.js";
 import { list } from "./list.js";
+import { pages } from "./pages.js";
 
 /** Hands one tool, with its own argument types, to whoever registers it. */
 export type ToolEntry = (use: <Shape extends z.ZodRawShape>(tool: ToolDef<Shape>) => void) => void;
@@ -14,4 +15,5 @@ export function entry<Shape extends z.ZodRawShape>(tool: ToolDef<Shape>): ToolEn
 
 export const tools: readonly ToolEntry[] = [
   entry(list),
+  entry(pages),
 ];
