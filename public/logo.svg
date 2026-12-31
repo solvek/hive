@@ -38,14 +38,14 @@
   <path d="M0 0C52.8 -18.96 50.4 -97.96 0 -158-50.4 -97.96 -52.8 -18.96 0 0z" fill="url(#lf)"/>
   <path d="M0 -142.2C26.4 -94.8 14.4 -39.5 0 -6.32" fill="none" stroke="#0a5a1e" stroke-opacity=".5" stroke-width="5" stroke-linecap="round"/></g>
   <g id="hive">
-  <path d="M935 610L935 708" fill="none" stroke="#8a5a2b" stroke-width="12" stroke-linecap="round"/>
-  <g fill="#ffc066" stroke="#8a5a2b" stroke-width="9" stroke-linejoin="round">
-  <rect x="893" y="704" width="84" height="40" rx="20"/>
-  <rect x="868" y="744" width="134" height="44" rx="22"/>
-  <rect x="852" y="788" width="166" height="48" rx="24"/>
-  <rect x="862" y="836" width="146" height="44" rx="22"/>
-  <rect x="888" y="880" width="94" height="38" rx="19"/>
+  <path d="M670 462L670 548" fill="none" stroke="#6b3f14" stroke-width="18" stroke-linecap="round"/>
+  <g fill="#ffd23f" stroke="#6b3f14" stroke-width="16" stroke-linejoin="round">
+  <rect x="592" y="540" width="156" height="66" rx="33"/>
+  <rect x="546" y="606" width="248" height="68" rx="34"/>
+  <rect x="520" y="674" width="300" height="72" rx="36"/>
+  <rect x="534" y="746" width="272" height="68" rx="34"/>
+  <rect x="582" y="814" width="176" height="60" rx="30"/>
   </g>
-  <circle cx="935" cy="842" r="22" fill="#5a3716"/>
+  <path d="M632 814L632 784C632 733 708 733 708 784L708 814Z" fill="#4a2a0c"/>
   </g>
 </svg>
