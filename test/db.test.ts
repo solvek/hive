@@ -1,12 +1,14 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { migrate } from "../src/db/pool.js";
 import { type TestDb, testDb } from "./helpers/db.js";
+import { addUser } from "./helpers/user.js";
 
 const opened: TestDb[] = [];
 
 async function open(name: string): Promise<TestDb> {
   const db = await testDb(name);
   opened.push(db);
+  await addUser(db, "owner");
   return db;
 }
 
