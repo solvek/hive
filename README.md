@@ -12,6 +12,7 @@ It runs on the free plans of Vercel and Supabase (PostgreSQL).
 - [Architecture](docs/architecture.md)
 - [Implementation plan](docs/plan.md) and [task cards](docs/tasks/)
 - [Running the plan as a Claude project](docs/claude-project.md)
+- [Deploying, step by step](docs/deploy.md)
 
 ## Develop
 
