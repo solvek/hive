@@ -1,0 +1,40 @@
+import { z } from "zod";
+import { HiveError } from "../../core/errors.js";
+import { parseRef } from "../../core/refs.js";
+import type { ReadOptions } from "../../services/contract.js";
+import { listChapters, listProjects } from "../../services/read.js";
+import type { ToolDef } from "../contract.js";
+import { formatChapter, formatProject } from "../format.js";
+
+const input = z.object({
+  ref: z.string().optional().describe('"proj" or "proj-ch"; omit for all projects'),
+  counts: z.boolean().optional().describe("pages per status and busy pages"),
+  attrs: z
+    .union([z.literal("*"), z.literal("?"), z.array(z.string())])
+    .optional()
+    .describe('attribute names, "*" for all with values, "?" for names only'),
+});
+
+export const list: ToolDef<typeof input.shape> = {
+  name: "list",
+  description: "Lists your projects, or the chapters of a project.",
+  input,
+  run: async ({ ref, counts, attrs }, { db, actor }) => {
+    const options: ReadOptions = {};
+    if (counts !== undefined) options.counts = counts;
+    if (attrs !== undefined) options.attrs = attrs;
+
+    if (ref === undefined) {
+      const projects = await listProjects(db, actor, options);
+      return projects.map(formatProject).join("\n") || "no projects";
+    }
+    const target = parseRef(ref);
+    if ("ranges" in target) throw new HiveError("invalid", "list takes a project or a chapter");
+    let chapters = await listChapters(db, actor, target.project, options);
+    if ("chapter" in target) {
+      chapters = chapters.filter((chapter) => chapter.key === target.chapter);
+      if (chapters.length === 0) throw new HiveError("not_found", `Chapter "${ref}" not found`);
+    }
+    return chapters.map((chapter) => formatChapter(target.project, chapter)).join("\n") || "no chapters";
+  },
+};
