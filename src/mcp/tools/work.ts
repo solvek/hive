@@ -11,6 +11,7 @@ import {
   release as releaseBatch,
 } from "../../services/work.js";
 import type { ToolContext, ToolDef } from "../contract.js";
+import { word } from "../format.js";
 import { PRIORITY_BY_NAME } from "./priority.js";
 import type { ToolEntry } from "./index.js";
 
@@ -40,9 +41,13 @@ function minutesLeft(expiresAt: Date): number {
 const claimInput = z.object({
   ref: z
     .string()
-    .describe('"proj" (any chapter, highest priority first), "proj-ch" or "proj-ch-4,10-25" for given pages'),
+    .optional()
+    .describe('omit for any of your projects; or "proj", "proj-ch", "proj-ch-4,10-25" for given pages'),
   size: z.number().int().min(1).optional().describe("how many free pages; 10 by default, or all free pages of the given ranges"),
-  status: z.string().optional().describe("only free pages in this status"),
+  status: z
+    .string()
+    .optional()
+    .describe("kind of work: only pages now in this status, the stage before yours"),
   min_priority: z
     .enum(["low", "normal", "high"])
     .optional()
@@ -52,20 +57,20 @@ const claimInput = z.object({
 
 export const claimTool: ToolDef<typeof claimInput.shape> = {
   name: "claim",
-  description: "Takes free pages into work for an hour; answers with the batch reference for keep and release.",
+  description:
+    "Takes your next batch for an hour, highest priority first, of one status unless pages are named; answers with the batch reference for keep and release, then that status if you gave none.",
   input: claimInput,
   run: async ({ ref, size, status, min_priority, session }, context) => {
-    const request: ClaimRequest = {
-      ref: parseRef(ref),
-      session: sessionOf(session, context.client),
-    };
+    const request: ClaimRequest = { session: sessionOf(session, context.client) };
+    if (ref !== undefined) request.ref = parseRef(ref);
     if (size !== undefined) request.size = size;
     if (status !== undefined) request.status = status;
     if (min_priority !== undefined) request.minPriority = PRIORITY_BY_NAME[min_priority];
 
     const claimed = await claimPages(context.db, context.actor, request);
     if (claimed === null) return "none free";
-    return `${claimed.batch} ${String(minutesLeft(claimed.expiresAt))} min left`;
+    const kind = claimed.status === undefined ? "" : ` ${word(claimed.status)}`;
+    return `${claimed.batch}${kind} ${String(minutesLeft(claimed.expiresAt))} min left`;
   },
 };
 

@@ -288,6 +288,61 @@ describe("claim", () => {
   });
 });
 
+describe("the next batch", () => {
+  const other: ProjectDefinition = {
+    project: "arch",
+    name: "Archive",
+    statuses: ["todo", "read", "done"],
+    chapters: [{ key: "x", pages: 3, priority: 2 }],
+  };
+
+  async function next(db: TestDb, request: Omit<ClaimRequest, "session"> = {}): Promise<string> {
+    const claimed = await claim(db, owner, { ...request, session });
+    return claimed === null ? "none" : `${taken(claimed.batch)} ${claimed.status ?? "-"}`;
+  }
+
+  it("takes by priority over all own projects that are not paused", async () => {
+    const db = await open("work_next");
+    await defineProject(db, owner, other);
+    await defineProject(db, stranger, { ...other, project: "alien" });
+    await defineProject(db, owner, { ...other, project: "held", paused: true });
+    const got = [await next(db), await next(db), await next(db), await next(db, { minPriority: 2 })];
+    expect(got).toEqual(["arch-x-1-3 todo", "book-z-1-3 todo", "book-b-1-5 todo", "none"]);
+  });
+
+  it("gives pages of one status and leaves finished ones out", async () => {
+    const db = await open("work_kind");
+    await db.query(
+      `update pages set status = case when number = 1 then 2 when number in (2, 4) then 1 else 0 end
+       where chapter_id = (select id from chapters where key = 'b')`,
+    );
+    const b = chapter("b");
+    expect(await next(db, { ref: b })).toBe("book-b-2,4 doing");
+    expect(await next(db, { ref: b })).toBe("book-b-3,5 todo");
+    expect(await next(db, { ref: b })).toBe("none");
+    // Finished pages are still given when asked for.
+    expect(await next(db, { ref: b, status: "done" })).toBe("book-b-1 -");
+    await db.query("delete from batches");
+    expect(await next(db, { ref: pagesOf("b", { from: 1, to: 5 }) })).toBe("book-b-1-5 -");
+  });
+
+  it("picks the kind of work by status across projects that have it", async () => {
+    const db = await open("work_typed");
+    await defineProject(db, owner, other);
+    await db.query(
+      `update pages set status = 1 where number = 2 and chapter_id = (select id from chapters where key = 'x')`,
+    );
+    expect(await next(db, { status: "read" })).toBe("arch-x-2 -");
+    expect(await next(db, { status: "read" })).toBe("none");
+    expect((await failure(claim(db, owner, { status: "no", session }))).code).toBe("invalid");
+  });
+
+  it("answers nothing free to a user without projects", async () => {
+    const db = await open("work_empty");
+    expect(await claim(db, stranger, { status: "todo", session })).toBeNull();
+  });
+});
+
 describe("expiry and keep", () => {
   it("frees the pages of an expired batch and keep reports it", async () => {
     const db = await open("work_expiry");

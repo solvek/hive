@@ -155,7 +155,7 @@ describe("from a new user to the progress on the site", () => {
     await call("set", { ref: "scan", attrs: { source: "https://example.org/books" } });
 
     const claimed = await call("claim", { ref: "scan-f1", size: 8, session: { name: "night run" } });
-    expect(claimed).toMatch(/^scan-f1-1-8#\d+ 60 min left$/);
+    expect(claimed).toMatch(/^scan-f1-1-8#\d+ new 60 min left$/);
     const batch = claimed.split(" ")[0] ?? "";
     expect(await call("keep", { batches: [batch] })).toBe("ok");
 

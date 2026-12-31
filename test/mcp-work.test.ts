@@ -38,7 +38,7 @@ describe("claim, keep, release", () => {
       session: { name: "s1", harness: "cli", version: "1.0", attrs: { host: "a" } },
     });
     expect(claimed.isError).toBe(false);
-    expect(claimed.text).toMatch(/^book-a-1-3#\d+ 60 min left$/);
+    expect(claimed.text).toMatch(/^book-a-1-3#\d+ todo 60 min left$/);
     const batch = claimed.text.split(" ")[0] ?? "";
 
     expect((await callTool(handler, "pages", { ref: "book-a" })).text).toBe("1-3 todo busy\n4 todo");
@@ -63,14 +63,21 @@ describe("claim, keep, release", () => {
 
   it("answers none free when no free page is left", async () => {
     const first = await callTool(handler, "claim", { ref: "book-z", session: { name: "s2", harness: "cli", version: "1.0", attrs: {} } });
-    expect(first.text).toMatch(/^book-z-1-3#\d+ 60 min left$/);
+    expect(first.text).toMatch(/^book-z-1-3#\d+ todo 60 min left$/);
 
     expect(await callTool(handler, "claim", { ref: "book-z" })).toEqual({ text: "none free", isError: false });
   });
 
   it("takes a project's highest priority chapter first", async () => {
     await db.query("delete from batches");
-    expect((await callTool(handler, "claim", { ref: "book", size: 2 })).text).toMatch(/^book-z-1-2#\d+ 60 min left$/);
+    expect((await callTool(handler, "claim", { ref: "book", size: 2 })).text).toMatch(/^book-z-1-2#\d+ todo 60 min left$/);
+  });
+
+  it("takes the next batch with no arguments at all", async () => {
+    await db.query("delete from batches");
+    expect((await callTool(handler, "claim")).text).toMatch(/^book-z-1-3#\d+ todo 60 min left$/);
+    expect((await callTool(handler, "claim", { status: "done" })).text).toMatch(/^book-a-1-2#\d+ 60 min left$/);
+    await db.query("delete from batches");
   });
 
   it("refuses a range text that is not page numbers", async () => {
@@ -82,7 +89,7 @@ describe("claim, keep, release", () => {
   });
 
   it("takes the session from the client when the call names none", async () => {
-    const claimed = await callTool(handler, "claim", { ref: "book-a", size: 1 });
+    const claimed = await callTool(handler, "claim", { ref: "book-a-1" });
     expect(claimed.text).toMatch(/^book-a-1#\d+ 60 min left$/);
     const rows = await db.query<{ session_name: string; harness: string; version: string }>(
       "select session_name, harness, version from batches where ref = $1",

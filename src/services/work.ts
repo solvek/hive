@@ -8,6 +8,7 @@ import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
 import { ChangesSchema, writeAttrs } from "./attrs.js";
 import {
+  findChapter,
   multirange,
   PageSchema,
   parseOrInvalid,
@@ -60,37 +61,70 @@ export const expireBatches: ExpireBatches = async (db) => {
 
 interface ChapterRow {
   id: number;
+  project: string;
   key: string;
-  priority: number;
-  has_free: boolean;
+  status: number | null; // the position of the asked status in this project
+  done: number | null; // pages at this position are finished and left out
 }
 
-/** The chapters a claim may take pages from, in the order to try them. */
-async function candidates(
-  db: Db,
-  projectId: number,
-  ref: Ref,
-  minPriority: number,
-  wanted: Wanted,
-): Promise<ChapterRow[]> {
-  const only = "chapter" in ref ? ref.chapter : null;
-  const rows = await db.query<ChapterRow>(
-    `select c.id, c.key, c.priority,
-       exists (
-         select 1 from pages p
-         where p.chapter_id = c.id and p.batch_id is null
-           and ($3::int4multirange is null or p.number <@ $3::int4multirange)
-           and ($4::smallint is null or p.status = $4::smallint)
-       ) has_free
-     from chapters c
-     where c.project_id = $1 and ($2::text is null or c.key = $2)
-     order by c.priority desc, c.key collate "C"`,
-    [projectId, only, wanted.ranges, wanted.status],
-  );
-  if (only !== null && rows.length === 0) {
-    throw new HiveError("not_found", `Chapter "${only}" not found`);
+/** The projects a claim may take from, locked so that a pause that is being saved is seen. */
+async function claimableProjects(db: Db, actor: Actor, ref: Ref | undefined): Promise<number[]> {
+  if (ref === undefined) {
+    const rows = await db.query<{ id: number }>(
+      "select id from projects where owner_id = $1 and not paused order by id for share",
+      [actor.userId],
+    );
+    return rows.map((row) => row.id);
   }
-  return rows.filter((row) => row.has_free && row.priority >= minPriority);
+  const project = await findProject(db, actor, ref.project);
+  const state = await db.query<{ paused: boolean }>(
+    "select paused from projects where id = $1 for share",
+    [project.id],
+  );
+  if (state[0]?.paused !== false) throw new HiveError("paused", `Project "${ref.project}" is paused`);
+  if ("chapter" in ref) await findChapter(db, project.id, ref.chapter);
+  return [project.id];
+}
+
+/** A status that none of the projects has is a mistake, not an absence of work. */
+async function requireStatus(db: Db, projects: number[], name: string): Promise<void> {
+  const rows = await db.query("select 1 from statuses where project_id = any($1) and name = $2 limit 1", [
+    projects,
+    name,
+  ]);
+  if (rows.length === 0) throw new HiveError("invalid", `Unknown status "${name}"`);
+}
+
+interface Filter {
+  chapter: string | null;
+  ranges: string | null;
+  status: string | null;
+  unfinished: boolean; // leave out pages in the last status of their project
+  minPriority: number;
+}
+
+/** The chapters that have pages to give, in the order to try them. */
+async function candidates(db: Db, projects: number[], filter: Filter): Promise<ChapterRow[]> {
+  return db.query<ChapterRow>(
+    `select id, project, key, status, done from (
+       select c.id, c.key, c.priority, p.key as project,
+         (select s.position from statuses s where s.project_id = p.id and s.name = $4) as status,
+         case when $5 then
+           (select nullif(max(s.position), 0) from statuses s where s.project_id = p.id)
+         end as done
+       from chapters c join projects p on p.id = c.project_id
+       where p.id = any($1::bigint[]) and ($2::text is null or c.key = $2) and c.priority >= $6
+     ) c
+     where ($4::text is null or status is not null) and exists (
+       select 1 from pages pg
+       where pg.chapter_id = c.id and pg.batch_id is null
+         and ($3::int4multirange is null or pg.number <@ $3::int4multirange)
+         and (c.status is null or pg.status = c.status)
+         and (c.done is null or pg.status < c.done)
+     )
+     order by priority desc, project collate "C", key collate "C"`,
+    [projects, filter.chapter, filter.ranges, filter.status, filter.unfinished, filter.minPriority],
+  );
 }
 
 /** The leading ranges whose batch ref still fits into MAX_REF characters. */
@@ -112,12 +146,27 @@ function fitting(
 }
 
 interface Wanted {
-  project: string;
   userId: string;
   ranges: string | null;
-  status: number | null;
+  unfinished: boolean;
   limit: number | null;
   session: ClaimRequest["session"];
+}
+
+/** The status of the first free unfinished page of a chapter: a batch holds one kind of work. */
+async function firstStatus(db: Db, chapter: ChapterRow): Promise<{ position: number; name: string } | undefined> {
+  const rows = await db.query<{ position: number; name: string }>(
+    `select s.position, s.name
+     from pages p
+     join chapters c on c.id = p.chapter_id
+     join statuses s on s.project_id = c.project_id and s.position = p.status
+     where p.chapter_id = $1 and p.batch_id is null and ($2::smallint is null or p.status < $2::smallint)
+     order by p.number
+     limit 1
+     for update of p skip locked`,
+    [chapter.id, chapter.done],
+  );
+  return rows[0];
 }
 
 /** A batch of free pages of one chapter, or null without leaving a trace. */
@@ -127,6 +176,9 @@ async function claimChapter(
   wanted: Wanted,
 ): Promise<Claimed | null> {
   const { session } = wanted;
+  const chosen = wanted.unfinished ? await firstStatus(db, chapter) : undefined;
+  if (wanted.unfinished && chosen === undefined) return null;
+
   const inserted = await db.query<{ id: number; expires_at: Date }>(
     `insert into batches (chapter_id, user_id, ref, session_name, harness, version, session_attrs, expires_at)
      values ($1, $2, '', $3, $4, $5, $6, now() + interval '60 minutes')
@@ -157,12 +209,12 @@ async function claimChapter(
      update pages p set batch_id = $5 from free
      where p.chapter_id = free.chapter_id and p.number = free.number
      returning p.number`,
-    [chapter.id, wanted.ranges, wanted.status, wanted.limit, batch.id],
+    [chapter.id, wanted.ranges, chosen?.position ?? chapter.status, wanted.limit, batch.id],
   );
   const merged = mergeRanges(
     taken.map(({ number }) => ({ from: number, to: number })),
   );
-  const ranges = fitting(wanted.project, chapter.key, merged);
+  const ranges = fitting(chapter.project, chapter.key, merged);
   const last = ranges.at(-1);
   if (last === undefined) {
     await db.query("delete from batches where id = $1", [batch.id]);
@@ -175,49 +227,43 @@ async function claimChapter(
     );
   }
   // The number tells this claim from an earlier or later one of the same pages.
-  const ref = `${formatRef({ project: wanted.project, chapter: chapter.key, ranges })}#${String(batch.id)}`;
+  const ref = `${formatRef({ project: chapter.project, chapter: chapter.key, ranges })}#${String(batch.id)}`;
   await db.query("update batches set ref = $1 where id = $2", [ref, batch.id]);
-  return { batch: ref, ranges, expiresAt: batch.expires_at };
+  const claimed: Claimed = { batch: ref, ranges, expiresAt: batch.expires_at };
+  if (chosen !== undefined) claimed.status = chosen.name;
+  return claimed;
 }
 
 export const claim: Claim = async (db, actor, request) => {
   const { ref } = request;
   const data = parseOrInvalid(ClaimSchema, {
     size: request.size,
-    ranges: "ranges" in ref ? ref.ranges : undefined,
+    ranges: ref !== undefined && "ranges" in ref ? ref.ranges : undefined,
     minPriority: request.minPriority,
     session: request.session,
   }, "Claim");
   await expireBatches(db);
   return db.tx(async (tx) => {
-    const project = await findProject(tx, actor, ref.project);
-    // The lock makes a pause that is being saved visible: a claim after it must fail.
-    const state = await tx.query<{ paused: boolean }>(
-      "select paused from projects where id = $1 for share",
-      [project.id],
-    );
-    if (state[0]?.paused !== false)
-      throw new HiveError("paused", `Project "${ref.project}" is paused`);
-    const status =
-      request.status === undefined
-        ? null
-        : await statusPosition(tx, project.id, request.status);
+    const projects = await claimableProjects(tx, actor, ref);
+    if (projects.length === 0) return null;
+    if (request.status !== undefined) await requireStatus(tx, projects, request.status);
+    const ranges = data.ranges === undefined ? null : multirange(data.ranges);
     const wanted: Wanted = {
-      project: ref.project,
       userId: actor.userId,
-      ranges: data.ranges === undefined ? null : multirange(data.ranges),
-      status,
+      ranges,
+      unfinished: request.status === undefined && ranges === null,
       // A null limit takes all free pages of the ranges.
-      limit: data.size ?? (data.ranges === undefined ? DEFAULT_SIZE : null),
+      limit: data.size ?? (ranges === null ? DEFAULT_SIZE : null),
       session: data.session,
     };
-    for (const chapter of await candidates(
-      tx,
-      project.id,
-      ref,
-      data.minPriority ?? 0,
-      wanted,
-    )) {
+    const chapters = await candidates(tx, projects, {
+      chapter: ref !== undefined && "chapter" in ref ? ref.chapter : null,
+      ranges,
+      status: request.status ?? null,
+      unfinished: wanted.unfinished,
+      minPriority: data.minPriority ?? 0,
+    });
+    for (const chapter of chapters) {
       const claimed = await claimChapter(tx, chapter, wanted);
       if (claimed !== null) return claimed;
     }

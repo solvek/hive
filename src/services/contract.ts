@@ -59,7 +59,7 @@ export type SetAttrs = (db: Db, actor: Actor, ref: Ref, attrs: Record<string, st
 export type SetStatus = (db: Db, actor: Actor, ref: Ref, status: string) => Promise<number>; // pages changed
 
 export interface ClaimRequest {
-  ref: Ref; // project, chapter or ranges
+  ref?: Ref; // project, chapter or ranges; absent: any project of the actor that is not paused
   size?: number; // how many free pages; default 10 for a project or chapter ref, all free ones for ranges
   status?: string;
   minPriority?: Priority;
@@ -69,8 +69,13 @@ export interface Claimed {
   batch: string; // "proj-ch-1-8#17": the pages, then the number that makes each claim unique
   ranges: Range[];
   expiresAt: Date;
+  status?: string; // the one status of the pages, when the claim chose it
 }
-/** null: nothing free. A paused project throws "paused". Without a chapter: highest priority first. */
+/**
+ * null: nothing free. A paused project named by the ref throws "paused". Chapters are tried by highest
+ * priority, then project and chapter key; a batch holds pages of one chapter. Without status and
+ * ranges, the pages have one status, that of the first free one, and finished pages are left out.
+ */
 export type Claim = (db: Db, actor: Actor, request: ClaimRequest) => Promise<Claimed | null>;
 /** Extends the actor's batches by 60 minutes; returns those that no longer exist. */
 export type Keep = (db: Db, actor: Actor, batches: string[]) => Promise<{ expired: string[] }>;

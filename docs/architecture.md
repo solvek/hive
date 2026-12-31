@@ -54,7 +54,7 @@ Counts are queried with the indexes; add a counter table only if a measured quer
 
 **Keys** match `[a-z0-9]{1,6}` (no dash: it is the separator). References: `proj`, `proj-ch`, `proj-ch-12`, `proj-ch-45-84,108,168-190`.
 
-**Claiming** is one transaction: insert the batch, then `UPDATE pages ... WHERE (chapter_id, number) IN (SELECT ... FOR UPDATE SKIP LOCKED)`, the range list passed as one `int4multirange`. Two agents can never take the same page. No free pages or a paused project means no batch. The claim locks the project row `for share`, so a pause that is being saved stops it.
+**Claiming** is one transaction: insert the batch, then `UPDATE pages ... WHERE (chapter_id, number) IN (SELECT ... FOR UPDATE SKIP LOCKED)`, the range list passed as one `int4multirange`. Two agents can never take the same page. Chapters are tried by priority, then project and chapter key; without status and ranges the batch has one status, that of the first free unfinished page. No free pages or a paused project means no batch. The claim locks the project row `for share`, so a pause that is being saved stops it.
 
 **Batch references** end with the number of the claim, such as `proj-ch-1-8#17`: the same pages can be claimed again after expiry, and the agent that lost them must not keep or release the new claim. As a reference to pages the number is ignored.
 
@@ -71,7 +71,7 @@ Few tools, short descriptions, plain compact text instead of JSON. A test keeps 
 | `pages` | ref, status?, min_priority?, attrs?, counts?, limit? | pages of a chapter or batch |
 | `define` | project, name?, statuses?, chapters?, priority?, paused? | creates or changes a project and its chapters |
 | `set` | ref, attrs, status? | attributes and status of entities |
-| `claim` | ref, size or range, status?, min_priority?, session | takes free pages, returns the batch reference |
+| `claim` | ref?, size or range, status?, min_priority?, session? | takes the next batch, returns its reference; no ref: any project of the user |
 | `keep` | batches | heartbeat |
 | `release` | batch, updates? | frees pages, optionally setting status and attributes per range |
 

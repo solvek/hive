@@ -194,6 +194,18 @@ describe("pause against claim", () => {
     expect(await claimed).toMatchObject({ code: "paused" });
     await db.query("update projects set paused = false where key = 'wk'");
   });
+
+  it("leaves a project that is being paused out of a claim that names none", async () => {
+    await db.query("delete from batches");
+    let claimed: Promise<unknown> = Promise.resolve();
+    await db.tx(async (tx) => {
+      await tx.query("update projects set paused = true where owner_id = $1", [owner.userId]);
+      claimed = claim(db, owner, { session });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(await claimed).toBeNull();
+    await db.query("update projects set paused = false where owner_id = $1", [owner.userId]);
+  });
 });
 
 describe("database connections", () => {

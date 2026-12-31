@@ -64,6 +64,7 @@ Optimized both for agents and for the web interface:
    - without a report for an hour the range is freed;
    - the agent releases the range and may change attributes and statuses of the pages.
 3. Batches in work are a separate table.
+4. An agent can take the next batch in one call without naming a project: by the kind of work (the status of the pages), higher priority first; paused projects give nothing.
 
 ## Monitoring
 **Project list:** code and name, priority, overall progress (total pages; pages in work and %; pages in each status and %; a progress bar of completed pages with %). A click opens the project.
