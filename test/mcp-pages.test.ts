@@ -31,6 +31,12 @@ beforeAll(async () => {
       { key: "bb", name: "Second", pages: 4, priority: 2 },
     ],
   });
+  await defineProject(db, owner, {
+    project: "long",
+    name: "Long",
+    statuses: ["new"],
+    chapters: [{ key: "ch", pages: 501 }],
+  });
   await db.query(
     `update pages set status = 2 where number <= 80 and chapter_id =
        (select id from chapters where key = 'aa')`,
@@ -95,7 +101,25 @@ describe("pages", () => {
   });
 
   it("limits the number of pages read", async () => {
-    expect((await callTool(handler, "pages", { ref: "book-aa", limit: 5 })).text).toBe("1-5 done");
+    expect((await callTool(handler, "pages", { ref: "book-aa", limit: 5 })).text).toBe("1-5 done\nmore: from 6");
+  });
+
+  it("says from which page the answer goes on when pages are left out", async () => {
+    expect(await callTool(handler, "pages", { ref: "flat-ch", limit: 99 })).toEqual({
+      text: "1-99 new\nmore: from 100",
+      isError: false,
+    });
+  });
+
+  it("reads 500 pages at most, and says so", async () => {
+    expect((await callTool(handler, "pages", { ref: "long-ch" })).text).toBe("1-500 new\nmore: from 501");
+  });
+
+  it("says nothing more when every page was read", async () => {
+    expect(await callTool(handler, "pages", { ref: "flat-ch", limit: 100 })).toEqual({
+      text: "1-100 new",
+      isError: false,
+    });
   });
 
   it("shows the attributes of pages, with names only or with values", async () => {

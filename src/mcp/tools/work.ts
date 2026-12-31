@@ -1,7 +1,7 @@
 /** Taking pages into work: the tools claim, keep and release. */
 import { z } from "zod";
 import { HiveError } from "../../core/errors.js";
-import { parseRanges, type Range } from "../../core/ranges.js";
+import { formatRanges, parseRanges, type Range } from "../../core/ranges.js";
 import { parseRef } from "../../core/refs.js";
 import type { Priority, SessionInfo } from "../../core/types.js";
 import type { ClaimRequest, ReleaseUpdate } from "../../services/contract.js";
@@ -122,8 +122,8 @@ export const releaseTool: ToolDef<typeof releaseInput.shape> = {
       if (update.attrs !== undefined) change.attrs = update.attrs;
       return change;
     });
-    await releaseBatch(db, actor, batch, changes);
-    return "ok";
+    const { ignored } = await releaseBatch(db, actor, batch, changes);
+    return ignored.length === 0 ? "ok" : `ok, ignored ${formatRanges(ignored)}`;
   },
 };
 

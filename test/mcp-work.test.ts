@@ -90,4 +90,26 @@ describe("claim, keep, release", () => {
     );
     expect(rows).toEqual([{ session_name: "test-harness", harness: "test-harness", version: "9.8.7" }]);
   });
+
+  it("says which pages of a release were not in the batch, and changes nothing there", async () => {
+    const claimed = await callTool(handler, "claim", { ref: "book-a-3-4" });
+    const batch = claimed.text.split(" ")[0] ?? "";
+    expect(batch).toMatch(/^book-a-3-4#\d+$/);
+
+    const released = await callTool(handler, "release", {
+      batch,
+      updates: [{ range: "1-4,16-20", status: "doing" }],
+    });
+    expect(released).toEqual({ text: "ok, ignored 1-2,16-20", isError: false });
+    expect((await callTool(handler, "pages", { ref: "book-a" })).text).toBe("1 done busy\n2 done\n3-4 doing");
+  });
+
+  it("answers plain ok when every page of the release was in the batch", async () => {
+    const claimed = await callTool(handler, "claim", { ref: "book-z-3" });
+    const batch = claimed.text.split(" ")[0] ?? "";
+    expect(await callTool(handler, "release", { batch, updates: [{ range: "3" }] })).toEqual({
+      text: "ok",
+      isError: false,
+    });
+  });
 });

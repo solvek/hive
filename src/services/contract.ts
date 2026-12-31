@@ -75,5 +75,9 @@ export interface ReleaseUpdate {
   status?: string;
   attrs?: Record<string, string | null>;
 }
-export type Release = (db: Db, actor: Actor, batch: string, updates?: ReleaseUpdate[]) => Promise<void>;
+/** ignored: the parts of the updates' ranges that the batch does not hold; nothing changes there. */
+export interface Released {
+  ignored: Range[];
+}
+export type Release = (db: Db, actor: Actor, batch: string, updates?: ReleaseUpdate[]) => Promise<Released>;
 export type ExpireBatches = (db: Db) => Promise<void>;

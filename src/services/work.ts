@@ -268,22 +268,41 @@ async function findBatch(db: Db, actor: Actor, batch: string): Promise<Held> {
   return { id: row.id, chapterId: row.chapter_id, projectId: project.id };
 }
 
-/** The pages of the batch within the ranges. */
+/** The pages of the batch within the ranges, in order. */
 async function heldPages(db: Db, held: Held, ranges: string): Promise<number[]> {
   const rows = await db.query<{ number: number }>(
-    "select number from pages where batch_id = $1 and number <@ $2::int4multirange",
+    "select number from pages where batch_id = $1 and number <@ $2::int4multirange order by number",
     [held.id, ranges],
   );
   return rows.map((row) => row.number);
 }
 
+/** The parts of the ranges that are not among the held pages (sorted, in order). */
+function notHeld(ranges: readonly Range[], held: readonly number[]): Range[] {
+  const gaps: Range[] = [];
+  for (const range of ranges) {
+    let next = range.from;
+    for (const number of held) {
+      if (number < range.from) continue;
+      if (number > range.to) break;
+      if (number > next) gaps.push({ from: next, to: number - 1 });
+      next = Math.max(next, number + 1);
+    }
+    if (next <= range.to) gaps.push({ from: next, to: range.to });
+  }
+  return mergeRanges(gaps);
+}
+
 export const release: Release = async (db, actor, batch, updates = []) => {
   const data = parseOrInvalid(UpdatesSchema, updates, "Updates");
   await expireBatches(db);
-  await db.tx(async (tx) => {
+  const ignored = await db.tx(async (tx) => {
     const held = await findBatch(tx, actor, batch);
+    const left: Range[] = [];
     for (const update of data) {
       const ranges = multirange(update.ranges);
+      const pages = await heldPages(tx, held, ranges);
+      left.push(...notHeld(update.ranges, pages));
       if (update.status !== undefined) {
         const status = await statusPosition(tx, held.projectId, update.status);
         await tx.query(
@@ -292,11 +311,12 @@ export const release: Release = async (db, actor, batch, updates = []) => {
         );
       }
       if (update.attrs !== undefined) {
-        const pages = await heldPages(tx, held, ranges);
         await writeAttrs(tx, { projectId: held.projectId, chapterId: held.chapterId, pages }, update.attrs);
       }
     }
     // on delete set null frees the pages
     await tx.query("delete from batches where id = $1", [held.id]);
+    return mergeRanges(left);
   });
+  return { ignored };
 };

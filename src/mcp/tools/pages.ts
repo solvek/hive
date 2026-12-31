@@ -69,21 +69,35 @@ function runLines(target: Ref, pages: readonly Page[]): string[] {
   );
 }
 
+const DEFAULT_LIMIT = 500;
+
+/**
+ * Whether pages follow the ones read: only a full answer can leave some out, and then one page
+ * at the next position tells. The service caps a limit at 5000, so the next page is asked for apart.
+ */
+async function pagesLeft(db: Db, actor: Actor, query: PageQuery, read: number, limit: number): Promise<boolean> {
+  if (read < limit) return false;
+  const next = await listPages(db, actor, { ...query, limit: 1, offset: limit });
+  return next.length > 0;
+}
+
 export const pages: ToolDef<typeof input.shape> = {
   name: "pages",
   description: "Lists the pages of a chapter, a range or a project: consecutive pages with equal state form one line.",
   input,
   run: async ({ ref, status, min_priority, attrs, counts, limit }, { db, actor }) => {
     const target = parseRef(ref);
-    const query: PageQuery = { ref: target };
+    const wanted = limit ?? DEFAULT_LIMIT;
+    const query: PageQuery = { ref: target, limit: wanted };
     if (status !== undefined) query.status = status;
     if (min_priority !== undefined) query.minPriority = PRIORITY[min_priority];
     if (attrs !== undefined) query.attrs = attrs;
-    if (limit !== undefined) query.limit = limit;
 
     const header = await scopeLine(db, actor, target, counts === true);
-    const lines = runLines(target, await listPages(db, actor, query));
-    return [header, ...(lines.length > 0 ? lines : ["no pages"])]
+    const read = await listPages(db, actor, query);
+    const lines = runLines(target, read);
+    const more = (await pagesLeft(db, actor, query, read.length, wanted)) ? [`more: from ${String(wanted + 1)}`] : [];
+    return [header, ...(lines.length > 0 ? lines : ["no pages"]), ...more]
       .filter((line) => line !== undefined)
       .join("\n");
   },
