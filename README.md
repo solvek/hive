@@ -6,7 +6,7 @@ Hive coordinates the work of AI agents and shows its progress. Agents talk to it
 
 It runs on the free plans of Vercel and Supabase (PostgreSQL).
 
-**Status:** skeleton and plan. The features are not implemented yet.
+**Status:** the features of the plan are implemented and reviewed (tasks T01–T33 and fixes F1–F8). The first production release is not made yet: see [Deploy](#deploy).
 
 - [Requirements](docs/requirements.md)
 - [Architecture](docs/architecture.md)
