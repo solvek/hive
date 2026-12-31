@@ -11,3 +11,12 @@ export function ErrorPage({ view, message }: { view: View; message: ErrorMessage
     </Layout>
   );
 }
+
+/** The page of a project, chapter or page that is missing or hidden from the actor; each page passes its own words. */
+export function NotFoundPage({ view, title, text }: { view: View; title: string; text: string }) {
+  return (
+    <Layout view={view} title={title}>
+      <p>{text}</p>
+    </Layout>
+  );
+}

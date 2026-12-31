@@ -1,15 +1,15 @@
 import { z } from "zod";
 import { HiveError } from "../../core/errors.js";
 import { parseRef } from "../../core/refs.js";
-import type { Actor, Counts, Page, Priority, Ref } from "../../core/types.js";
+import type { Actor, Page, Ref } from "../../core/types.js";
 import type { Db } from "../../db/contract.js";
 import type { PageQuery } from "../../services/contract.js";
 import { listPages } from "../../services/pages.js";
 import { listChapters } from "../../services/read.js";
 import type { ToolDef } from "../contract.js";
+import { sumCounts } from "../../core/progress.js";
 import { formatCounts, formatRuns } from "../format.js";
-
-const PRIORITY: Record<"low" | "normal" | "high", Priority> = { low: 0, normal: 1, high: 2 };
+import { PRIORITY_BY_NAME } from "./priority.js";
 
 const input = z.object({
   ref: z.string().describe('"proj-ch", "proj-ch-4,10-25" or "proj" for all chapters of a project'),
@@ -25,19 +25,6 @@ const input = z.object({
   counts: z.boolean().optional().describe("first line: pages and pages per status of the chapter or project"),
   limit: z.number().int().min(1).max(5000).optional().describe("at most this many pages; 500 by default"),
 });
-
-/** Sums the counts of several chapters; the statuses keep the order of the project. */
-function sumCounts(parts: readonly Counts[]): Counts {
-  const byStatus = new Map<string, number>();
-  for (const part of parts) {
-    for (const status of part.byStatus) byStatus.set(status.name, (byStatus.get(status.name) ?? 0) + status.pages);
-  }
-  return {
-    total: parts.reduce((sum, part) => sum + part.total, 0),
-    busy: parts.reduce((sum, part) => sum + part.busy, 0),
-    byStatus: [...byStatus].map(([name, pages]) => ({ name, pages })),
-  };
-}
 
 /** The chapters the ref names must exist; counts describe them, or the whole project. */
 async function scopeLine(db: Db, actor: Actor, target: Ref, counts: boolean): Promise<string | undefined> {
@@ -90,7 +77,7 @@ export const pages: ToolDef<typeof input.shape> = {
     const wanted = limit ?? DEFAULT_LIMIT;
     const query: PageQuery = { ref: target, limit: wanted };
     if (status !== undefined) query.status = status;
-    if (min_priority !== undefined) query.minPriority = PRIORITY[min_priority];
+    if (min_priority !== undefined) query.minPriority = PRIORITY_BY_NAME[min_priority];
     if (attrs !== undefined) query.attrs = attrs;
 
     const header = await scopeLine(db, actor, target, counts === true);

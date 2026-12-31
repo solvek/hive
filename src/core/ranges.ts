@@ -35,3 +35,8 @@ export function mergeRanges(ranges: readonly Range[]): Range[] {
 export function formatRanges(ranges: readonly Range[]): string {
   return ranges.map((r) => (r.from === r.to ? String(r.from) : `${String(r.from)}-${String(r.to)}`)).join(",");
 }
+
+/** The number of pages in the ranges, each counted as written: merge them first when they may overlap. */
+export function pageTotal(ranges: readonly Range[]): number {
+  return ranges.reduce((sum, range) => sum + range.to - range.from + 1, 0);
+}

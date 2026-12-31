@@ -1,6 +1,5 @@
 /** The chapter page: progress, attributes, priority with its form, and the pages 200 at a time. The app mounts these routes at "/". */
 import { Hono } from "hono";
-import { csrf } from "hono/csrf";
 import { z } from "zod";
 import type { Auth } from "../../../auth/config.js";
 import type { Db } from "../../../db/contract.js";
@@ -16,21 +15,21 @@ import { ProgressBlock } from "../../components/progress-block.js";
 import type { View, WebVariables } from "../../contract.js";
 import { chapterWords } from "../../i18n/chapter.js";
 import { layoutWords } from "../../i18n/layout.js";
+import { PRIORITIES, PRIORITY_BY_VALUE } from "../priority.js";
+import { LOGIN_PATH, sameOriginGuard } from "../shared.js";
+import { NotFoundPage } from "../error.js";
 
 export const PAGE_SIZE = 200;
-const LOGIN_PATH = "/login";
 const CHAPTER_PATH = "/projects/:key/:chapter";
 const PRIORITY_PATH = "/projects/:key/:chapter/priority";
 
 /** A missing or non-numeric offset reads as the first page. */
 const OffsetQuery = z.coerce.number().int().min(0).catch(0);
 
-const PRIORITY_OF_TEXT: Record<"0" | "1" | "2", Priority> = { "0": 0, "1": 1, "2": 2 };
-
 const PriorityForm = z.object({
   priority: z
     .union([z.literal("0"), z.literal("1"), z.literal("2")])
-    .transform((text): Priority => PRIORITY_OF_TEXT[text]),
+    .transform((text): Priority => PRIORITY_BY_VALUE[text]),
 });
 
 const PRIORITY_WORDS = {
@@ -38,7 +37,6 @@ const PRIORITY_WORDS = {
   1: "priorityNormal",
   2: "priorityHigh",
 } as const satisfies Record<Priority, keyof (typeof chapterWords)["en"]>;
-const PRIORITIES: readonly Priority[] = [0, 1, 2];
 
 type PriorityError = "badPriority";
 
@@ -95,15 +93,6 @@ async function loadChapter(
     if (error instanceof HiveError && error.code === "not_found") return null;
     throw error;
   }
-}
-
-function NotFoundPage({ view }: { view: View }) {
-  const words = chapterWords[view.lang];
-  return (
-    <Layout view={view} title={words.notFound}>
-      <p>{words.missing}</p>
-    </Layout>
-  );
 }
 
 function ChapterPage(props: ChapterPageProps) {
@@ -206,7 +195,7 @@ function isKnownKeys(projectKey: string, chapterKey: string): boolean {
 
 export function chapterRoutes(auth: Auth) {
   // Given to each POST route: mounted at "/", a `use` would also guard /mcp and /api/auth.
-  const sameOrigin = csrf({ origin: new URL(auth.options.baseURL).origin });
+  const sameOrigin = sameOriginGuard(auth);
 
   return new Hono<{ Variables: WebVariables }>()
     .get(CHAPTER_PATH, async (c) => {
@@ -216,7 +205,7 @@ export function chapterRoutes(auth: Auth) {
       const chapterKey = c.req.param("chapter");
       const offset = OffsetQuery.parse(c.req.query("offset"));
       const data = await loadChapter(c.get("db"), view.actor, projectKey, chapterKey, offset);
-      if (data === null) return c.html(<NotFoundPage view={view} />, 404);
+      if (data === null) return c.html(<NotFoundPage view={view} title={chapterWords[view.lang].notFound} text={chapterWords[view.lang].missing} />, 404);
       return c.html(<ChapterPage view={view} projectKey={projectKey} chapterKey={chapterKey} {...data} />);
     })
     .post(PRIORITY_PATH, sameOrigin, async (c) => {
@@ -225,12 +214,12 @@ export function chapterRoutes(auth: Auth) {
       const db = c.get("db");
       const projectKey = c.req.param("key");
       const chapterKey = c.req.param("chapter");
-      if (!isKnownKeys(projectKey, chapterKey)) return c.html(<NotFoundPage view={view} />, 404);
+      if (!isKnownKeys(projectKey, chapterKey)) return c.html(<NotFoundPage view={view} title={chapterWords[view.lang].notFound} text={chapterWords[view.lang].missing} />, 404);
 
       const form = PriorityForm.safeParse(await c.req.parseBody());
       if (!form.success) {
         const data = await loadChapter(db, view.actor, projectKey, chapterKey, 0);
-        if (data === null) return c.html(<NotFoundPage view={view} />, 404);
+        if (data === null) return c.html(<NotFoundPage view={view} title={chapterWords[view.lang].notFound} text={chapterWords[view.lang].missing} />, 404);
         return c.html(
           <ChapterPage
             view={view}
@@ -246,7 +235,7 @@ export function chapterRoutes(auth: Auth) {
         await setPriority(db, view.actor, projectKey, form.data.priority, chapterKey);
       } catch (error) {
         if (error instanceof HiveError && error.code === "not_found") {
-          return c.html(<NotFoundPage view={view} />, 404);
+          return c.html(<NotFoundPage view={view} title={chapterWords[view.lang].notFound} text={chapterWords[view.lang].missing} />, 404);
         }
         throw error;
       }

@@ -1,7 +1,6 @@
 /** User administration for admins: list, add, delete and reset passwords. The app mounts these routes at "/". */
 import { APIError } from "better-auth/api";
 import { type Context, Hono } from "hono";
-import { csrf } from "hono/csrf";
 import { z } from "zod";
 import type { Auth } from "../../../auth/config.js";
 import type { Db } from "../../../db/contract.js";
@@ -11,8 +10,8 @@ import { ConfirmButton } from "../../components/confirm-button.js";
 import { Layout, NAV_PATHS } from "../../components/layout.js";
 import type { View, WebVariables } from "../../contract.js";
 import { usersWords } from "../../i18n/users.js";
+import { LOGIN_PATH, sameOriginGuard } from "../shared.js";
 
-const LOGIN_PATH = "/login";
 
 const EmailForm = z.object({ email: z.email() });
 const UserId = z.string().min(1).max(255);
@@ -168,7 +167,7 @@ async function findUser(auth: Auth, headers: Headers, id: string) {
 
 export function adminRoutes(auth: Auth) {
   // Given to each POST route: mounted at "/", a `use` would also guard /mcp and /api/auth.
-  const sameOrigin = csrf({ origin: new URL(auth.options.baseURL).origin });
+  const sameOrigin = sameOriginGuard(auth);
 
   return new Hono<{ Variables: WebVariables }>()
     .get(NAV_PATHS.users, async (c) => {

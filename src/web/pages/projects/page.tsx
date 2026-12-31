@@ -12,9 +12,10 @@ import { Layout, NAV_PATHS } from "../../components/layout.js";
 import type { View, WebVariables } from "../../contract.js";
 import { layoutWords } from "../../i18n/layout.js";
 import { pageWords } from "../../i18n/page.js";
+import { LOGIN_PATH } from "../shared.js";
+import { NotFoundPage } from "../error.js";
 
 const PAGE_PATH = "/projects/:key/:chapter/:number";
-const LOGIN_PATH = "/login";
 
 /** A page number is written in digits and starts at 1; anything else cannot name a page. */
 const NumberParam = z.string().regex(/^[1-9][0-9]{0,8}$/);
@@ -56,15 +57,6 @@ async function loadPage(
     if (error instanceof HiveError && error.code === "not_found") return null;
     throw error;
   }
-}
-
-function NotFoundPage({ view }: { view: View }) {
-  const words = pageWords[view.lang];
-  return (
-    <Layout view={view} title={words.notFound}>
-      <p>{words.missing}</p>
-    </Layout>
-  );
 }
 
 function PageView(props: PageViewProps) {
@@ -128,7 +120,7 @@ export function pageRoutes() {
     const data = number.success
       ? await loadPage(c.get("db"), view.actor, projectKey, chapterKey, Number(number.data))
       : null;
-    if (data === null) return c.html(<NotFoundPage view={view} />, 404);
+    if (data === null) return c.html(<NotFoundPage view={view} title={pageWords[view.lang].notFound} text={pageWords[view.lang].missing} />, 404);
     return c.html(<PageView view={view} projectKey={projectKey} chapterKey={chapterKey} {...data} />);
   });
 }

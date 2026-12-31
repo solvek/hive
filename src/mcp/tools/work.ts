@@ -3,7 +3,7 @@ import { z } from "zod";
 import { HiveError } from "../../core/errors.js";
 import { formatRanges, parseRanges, type Range } from "../../core/ranges.js";
 import { parseRef } from "../../core/refs.js";
-import type { Priority, SessionInfo } from "../../core/types.js";
+import type { SessionInfo } from "../../core/types.js";
 import type { ClaimRequest, ReleaseUpdate } from "../../services/contract.js";
 import {
   claim as claimPages,
@@ -11,9 +11,8 @@ import {
   release as releaseBatch,
 } from "../../services/work.js";
 import type { ToolContext, ToolDef } from "../contract.js";
+import { PRIORITY_BY_NAME } from "./priority.js";
 import type { ToolEntry } from "./index.js";
-
-const PRIORITY: Record<"low" | "normal" | "high", Priority> = { low: 0, normal: 1, high: 2 };
 
 const SessionArgs = z.object({
   name: z.string().min(1).optional(),
@@ -62,7 +61,7 @@ export const claimTool: ToolDef<typeof claimInput.shape> = {
     };
     if (size !== undefined) request.size = size;
     if (status !== undefined) request.status = status;
-    if (min_priority !== undefined) request.minPriority = PRIORITY[min_priority];
+    if (min_priority !== undefined) request.minPriority = PRIORITY_BY_NAME[min_priority];
 
     const claimed = await claimPages(context.db, context.actor, request);
     if (claimed === null) return "none free";

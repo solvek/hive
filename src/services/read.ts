@@ -1,5 +1,6 @@
 /** Reading projects and chapters with their counts and attributes. Every read starts with expiring batches. */
 import { HiveError } from "../core/errors.js";
+import { sumCounts } from "../core/progress.js";
 import type {
   AttrQuery,
   Attrs,
@@ -7,7 +8,6 @@ import type {
   Counts,
   Priority,
   ProjectSummary,
-  StatusCount,
 } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
@@ -113,19 +113,13 @@ async function loadCounts(db: Db, projectIds: number[], chapterId?: number): Pro
 
 /** Totals of the given cells; byStatus lists every status of the project, also those with 0 pages. */
 function countsOf(statuses: StatusName[], cells: CellRow[]): Counts {
-  const pagesByStatus = new Map<number, number>();
-  let total = 0;
-  let busy = 0;
-  for (const cell of cells) {
-    total += cell.total;
-    busy += cell.busy;
-    pagesByStatus.set(cell.status, (pagesByStatus.get(cell.status) ?? 0) + cell.total);
-  }
-  const byStatus: StatusCount[] = statuses.map((status) => ({
-    name: status.name,
-    pages: pagesByStatus.get(status.position) ?? 0,
+  const names = new Map(statuses.map((status) => [status.position, status.name]));
+  const parts = cells.map((cell) => ({
+    total: cell.total,
+    busy: cell.busy,
+    byStatus: [{ name: names.get(cell.status) ?? "", pages: cell.total }],
   }));
-  return { total, busy, byStatus };
+  return sumCounts(parts, statuses.map((status) => status.name));
 }
 
 /** Attributes of the projects and their chapters; with chapterId, only those of that chapter. */

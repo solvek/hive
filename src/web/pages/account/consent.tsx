@@ -1,16 +1,15 @@
 /** The page where a signed-in user lets an MCP client act for them. Part of accountRoutes. */
 import { APIError } from "better-auth/api";
 import { type Context, Hono } from "hono";
-import { csrf } from "hono/csrf";
 import { z } from "zod";
 import type { Auth } from "../../../auth/config.js";
 import { signedOAuthQuery } from "../../../auth/mcp.js";
 import { Layout } from "../../components/layout.js";
 import type { View, WebVariables } from "../../contract.js";
 import { consentWords } from "../../i18n/consent.js";
+import { LOGIN_PATH, sameOriginGuard } from "../shared.js";
 
 const CONSENT_PATH = "/consent";
-const LOGIN_PATH = "/login";
 
 const ConsentForm = z.object({ oauth_query: z.string(), answer: z.enum(["allow", "deny"]) });
 const ClientRequest = z.object({ client_id: z.string(), redirect_uri: z.url() });
@@ -75,7 +74,7 @@ function isRejection(error: unknown): boolean {
 }
 
 export function consentRoutes(auth: Auth) {
-  const sameOrigin = csrf({ origin: new URL(auth.options.baseURL).origin });
+  const sameOrigin = sameOriginGuard(auth);
   const invalid = (c: Context<{ Variables: WebVariables }>) =>
     c.html(<InvalidPage view={c.get("view")} />, 400);
 

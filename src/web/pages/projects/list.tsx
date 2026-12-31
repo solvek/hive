@@ -8,8 +8,8 @@ import { Layout, NAV_PATHS } from "../../components/layout.js";
 import { ProgressBlock } from "../../components/progress-block.js";
 import type { View, WebVariables } from "../../contract.js";
 import { projectsWords } from "../../i18n/projects.js";
+import { LOGIN_PATH } from "../shared.js";
 
-const LOGIN_PATH = "/login";
 
 const OwnerQuery = z.object({ owner: z.string().min(1).max(255).optional() });
 type ListError = "badOwner" | "forbidden";

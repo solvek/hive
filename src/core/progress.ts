@@ -37,3 +37,16 @@ export function progress(counts: Counts): Progress {
     donePercent: percent(done, total),
   };
 }
+
+/** Adds up page counts. The statuses default to those of the first part, in its order; a status with no pages totals 0. */
+export function sumCounts(parts: readonly Counts[], statuses: readonly string[] = parts[0]?.byStatus.map((status) => status.name) ?? []): Counts {
+  const pages = new Map<string, number>();
+  for (const part of parts) {
+    for (const status of part.byStatus) pages.set(status.name, (pages.get(status.name) ?? 0) + status.pages);
+  }
+  return {
+    total: parts.reduce((sum, part) => sum + part.total, 0),
+    busy: parts.reduce((sum, part) => sum + part.busy, 0),
+    byStatus: statuses.map((name) => ({ name, pages: pages.get(name) ?? 0 })),
+  };
+}

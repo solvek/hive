@@ -1,7 +1,7 @@
 /** Reading and writing attributes of a project, a chapter or pages. Every call goes through findProject. */
 import { z } from "zod";
 import { HiveError } from "../core/errors.js";
-import type { Range } from "../core/ranges.js";
+import { type Range, pageTotal } from "../core/ranges.js";
 import type { Actor, Attrs, AttrQuery, Ref } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
@@ -59,10 +59,6 @@ export function pickAttrs(rows: readonly AttrRow[], query: AttrQuery): Attrs {
     attrs[row.name] = query === "?" ? null : row.value;
   }
   return attrs;
-}
-
-function pageTotal(ranges: readonly Range[]): number {
-  return ranges.reduce((sum, range) => sum + range.to - range.from + 1, 0);
 }
 
 /** The page numbers of the ranges, sorted and without repeats. Refuses more than MAX_PAGES. */

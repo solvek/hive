@@ -1,7 +1,6 @@
 /** Sign in, sign out and change of the own password. The app mounts these routes at "/". */
 import { APIError } from "better-auth/api";
 import { type Context, Hono } from "hono";
-import { csrf } from "hono/csrf";
 import { z } from "zod";
 import type { Auth } from "../../../auth/config.js";
 import { signedOAuthQuery } from "../../../auth/mcp.js";
@@ -10,8 +9,8 @@ import { Layout, NAV_PATHS } from "../../components/layout.js";
 import type { View, WebVariables } from "../../contract.js";
 import { accountWords } from "../../i18n/account.js";
 import { consentRoutes } from "./consent.js";
+import { LOGIN_PATH, sameOriginGuard } from "../shared.js";
 
-const LOGIN_PATH = "/login";
 
 /** `oauth_query` is the signed request of an MCP client that waits for the sign-in. */
 const LoginForm = z.object({
@@ -137,7 +136,7 @@ function copyCookies(c: Context, from: Headers): void {
 
 export function accountRoutes(auth: Auth) {
   // Given to each POST route: mounted at "/", a `use` would also guard /mcp and /api/auth.
-  const sameOrigin = csrf({ origin: new URL(auth.options.baseURL).origin });
+  const sameOrigin = sameOriginGuard(auth);
 
   return new Hono<{ Variables: WebVariables }>()
     .route("/", consentRoutes(auth))

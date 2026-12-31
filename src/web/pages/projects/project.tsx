@@ -1,11 +1,10 @@
 /** The project page: progress, attributes and chapters, with delete, pause and priority of all chapters. The app mounts these routes at "/". */
 import { type Context, Hono } from "hono";
-import { csrf } from "hono/csrf";
 import { z } from "zod";
 import type { Auth } from "../../../auth/config.js";
 import { HiveError } from "../../../core/errors.js";
 import { isKey } from "../../../core/refs.js";
-import type { Actor, ChapterSummary, Counts, Priority, ProjectSummary } from "../../../core/types.js";
+import type { Actor, ChapterSummary, Counts, ProjectSummary } from "../../../core/types.js";
 import type { ReadOptions } from "../../../services/contract.js";
 import { getProject, listChapters } from "../../../services/read.js";
 import { deleteProject, setPaused, setPriority } from "../../../services/manage.js";
@@ -16,15 +15,15 @@ import { ProgressBlock } from "../../components/progress-block.js";
 import type { View, WebVariables } from "../../contract.js";
 import { layoutWords } from "../../i18n/layout.js";
 import { projectWords } from "../../i18n/project.js";
+import { PRIORITIES, PRIORITY_BY_VALUE } from "../priority.js";
+import { LOGIN_PATH, sameOriginGuard } from "../shared.js";
+import { NotFoundPage } from "../error.js";
 
-const LOGIN_PATH = "/login";
-const PRIORITIES: readonly Priority[] = [0, 1, 2];
 
 type AppContext = Context<{ Variables: WebVariables }>;
 type PriorityError = "badPriority";
 
 const KeyParam = z.string().refine(isKey, "a key is 1 to 6 lowercase letters or digits");
-const PRIORITY_BY_VALUE = { "0": 0, "1": 1, "2": 2 } as const;
 const PriorityForm = z.object({
   priority: z.enum(["0", "1", "2"]).transform((value) => PRIORITY_BY_VALUE[value]),
 });
@@ -40,15 +39,6 @@ function keyOf(c: AppContext): string {
 function countsOf(counts: Counts | undefined): Counts {
   if (counts === undefined) throw new Error("Counts were not read");
   return counts;
-}
-
-function NotFoundPage({ view }: { view: View }) {
-  const words = projectWords[view.lang];
-  return (
-    <Layout view={view} title={words.notFoundTitle}>
-      <p>{words.notFound}</p>
-    </Layout>
-  );
 }
 
 interface ProjectPageProps {
@@ -139,7 +129,7 @@ function route(handler: (c: AppContext, actor: Actor) => Promise<Response>) {
       return await handler(c, view.actor);
     } catch (error) {
       if (error instanceof HiveError && error.code === "not_found") {
-        return c.html(<NotFoundPage view={view} />, 404);
+        return c.html(<NotFoundPage view={view} title={projectWords[view.lang].notFoundTitle} text={projectWords[view.lang].notFound} />, 404);
       }
       throw error;
     }
@@ -167,7 +157,7 @@ async function renderPage(
 
 export function projectRoutes(auth: Auth) {
   // Given to each POST route: mounted at "/", a `use` would also guard /mcp and /api/auth.
-  const sameOrigin = csrf({ origin: new URL(auth.options.baseURL).origin });
+  const sameOrigin = sameOriginGuard(auth);
 
   return new Hono<{ Variables: WebVariables }>()
     .get("/projects/:key", route((c, actor) => renderPage(c, actor, 200)))

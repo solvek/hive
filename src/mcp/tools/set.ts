@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { HiveError } from "../../core/errors.js";
-import { mergeRanges } from "../../core/ranges.js";
+import { mergeRanges, pageTotal } from "../../core/ranges.js";
 import { parseRef } from "../../core/refs.js";
 import type { Ref } from "../../core/types.js";
 import { setAttrs } from "../../services/attrs.js";
@@ -19,7 +19,7 @@ const input = z.object({
 /** Pages a ref names by its ranges; a project or a chapter names none. */
 function pageCount(ref: Ref): number {
   if (!("ranges" in ref)) return 0;
-  return mergeRanges(ref.ranges).reduce((sum, range) => sum + range.to - range.from + 1, 0);
+  return pageTotal(mergeRanges(ref.ranges));
 }
 
 export const set: ToolDef<typeof input.shape> = {
