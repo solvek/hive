@@ -2,9 +2,10 @@
 import { z } from "zod";
 import { HiveError } from "../core/errors.js";
 import { mergeRanges, type Range } from "../core/ranges.js";
-import type { Page, Ref, SessionInfo } from "../core/types.js";
+import type { Attrs, AttrQuery, Page, Ref, SessionInfo } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
+import { type AttrRow, pickAttrs } from "./attrs.js";
 import type { ListPages, SetStatus } from "./contract.js";
 import { expireBatches } from "./work.js";
 
@@ -47,6 +48,7 @@ function refFilter(projectId: number, ref: Ref): { where: string[]; params: unkn
 
 interface PageRow {
   chapter: string;
+  chapter_id: number;
   number: number;
   status: string;
   batch_id: number | null;
@@ -65,10 +67,54 @@ function sessionOf(row: PageRow): SessionInfo {
   };
 }
 
-function toPage(row: PageRow): Page {
+function toPage(row: PageRow, attrs: Attrs | undefined): Page {
   const page: Page = { chapter: row.chapter, number: row.number, status: row.status, busy: row.batch_id !== null };
   if (row.batch_id !== null) page.session = sessionOf(row);
+  if (attrs !== undefined) page.attrs = attrs;
   return page;
+}
+
+function pageKey(chapterId: number, number: number): string {
+  return `${String(chapterId)}:${String(number)}`;
+}
+
+/** The attributes of each listed page that the query asks for; "none" or no query means none are loaded. */
+async function pageAttrs(
+  db: Db,
+  projectId: number,
+  rows: readonly PageRow[],
+  query: AttrQuery,
+): Promise<Map<string, Attrs>> {
+  const found = await db.query<{ chapter_id: number; page: number; name: string; value: string }>(
+    `select a.chapter_id, a.page, a.name, a.value
+     from attributes a
+     where a.project_id = $1 and a.page is not null
+       and (a.chapter_id, a.page) in (select t.c, t.p from unnest($2::bigint[], $3::int[]) as t(c, p))
+       and ($4::text[] is null or a.name = any($4::text[]))
+     order by a.name collate "C"`,
+    [
+      projectId,
+      rows.map((row) => row.chapter_id),
+      rows.map((row) => row.number),
+      Array.isArray(query) ? query : null,
+    ],
+  );
+  const byPage = new Map<string, AttrRow[]>();
+  for (const row of found) {
+    const key = pageKey(row.chapter_id, row.page);
+    const list = byPage.get(key);
+    if (list === undefined) {
+      byPage.set(key, [row]);
+    } else {
+      list.push(row);
+    }
+  }
+  const result = new Map<string, Attrs>();
+  for (const row of rows) {
+    const key = pageKey(row.chapter_id, row.number);
+    result.set(key, pickAttrs(byPage.get(key) ?? [], query));
+  }
+  return result;
 }
 
 export const listPages: ListPages = async (db, actor, query) => {
@@ -91,7 +137,7 @@ export const listPages: ListPages = async (db, actor, query) => {
   const n = params.length;
 
   const rows = await db.query<PageRow>(
-    `select c.key as chapter, p.number, s.name as status, p.batch_id,
+    `select c.key as chapter, c.id as chapter_id, p.number, s.name as status, p.batch_id,
             b.session_name, b.harness, b.version, b.session_attrs
      from pages p
      join chapters c on c.id = p.chapter_id
@@ -102,7 +148,11 @@ export const listPages: ListPages = async (db, actor, query) => {
      limit $${String(n - 1)} offset $${String(n)}`,
     params,
   );
-  return rows.map(toPage);
+  const attrsByPage =
+    query.attrs === undefined || query.attrs === "none" || rows.length === 0
+      ? new Map<string, Attrs>()
+      : await pageAttrs(db, project.id, rows, query.attrs);
+  return rows.map((row) => toPage(row, attrsByPage.get(pageKey(row.chapter_id, row.number))));
 };
 
 export const setStatus: SetStatus = async (db, actor, ref, status) => {
