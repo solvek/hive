@@ -25,6 +25,7 @@ import { accountRoutes } from "./web/pages/account/routes.js";
 import { ErrorPage } from "./web/pages/error.js";
 import { adminRoutes } from "./web/pages/admin/routes.js";
 import { projectListRoutes } from "./web/pages/projects/list.js";
+import { workRoutes } from "./web/pages/work/list.js";
 import { projectRoutes } from "./web/pages/projects/project.js";
 import { chapterRoutes } from "./web/pages/projects/chapter.js";
 import { pageRoutes } from "./web/pages/projects/page.js";
@@ -128,6 +129,7 @@ export function createApp({ db, auth, cronSecret }: AppOptions): Hono<{ Variable
     .route("/", accountRoutes(auth))
     .route("/", adminRoutes(auth))
     .route("/", projectListRoutes())
+    .route("/", workRoutes())
     .route("/", projectRoutes(auth))
     .route("/", chapterRoutes(auth))
     .route("/", pageRoutes());

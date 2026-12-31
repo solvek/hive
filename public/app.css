@@ -316,6 +316,73 @@ main table.figures .num {
   font-variant-numeric: tabular-nums;
 }
 
+main tbody tr:target > * {
+  background: var(--mark);
+}
+
+/* The batches in work: a table, and below 900px one card per batch with its labels. */
+main table.batches td {
+  vertical-align: top;
+}
+
+main table.batches .session {
+  min-width: 10rem;
+  max-width: 18rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 899px) {
+  main table.batches {
+    width: 100%;
+    border: 0;
+    background: none;
+  }
+
+  main table.batches thead {
+    display: none;
+  }
+
+  main table.batches tbody,
+  main table.batches tr {
+    display: block;
+  }
+
+  main table.batches tr {
+    margin-bottom: 0.75rem;
+    overflow: hidden;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  main table.batches td {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: 0.75rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  main table.batches td::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+
+  main table.batches tr > td:last-child {
+    border-bottom: 0;
+  }
+
+  main table.batches .session {
+    max-width: none;
+  }
+}
+
 /* Attribute names and values are free text of any length: they wrap, and line breaks are kept. */
 main table.attributes th,
 main table.attributes td {

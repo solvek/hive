@@ -105,3 +105,19 @@ export interface Released {
 }
 export type Release = (db: Db, actor: Actor, batch: string, updates?: ReleaseUpdate[]) => Promise<Released>;
 export type ExpireBatches = (db: Db) => Promise<void>;
+
+export interface BatchOverview {
+  ref: string;
+  number: number; // of the claim, as at the end of the ref
+  project: { key: string; name: string; paused: boolean };
+  chapter: { key: string; name: string; priority: Priority };
+  ranges: Range[]; // the pages it holds now
+  statuses: { name: string; pages: number }[]; // of those pages, in the project's order
+  session: SessionInfo;
+  claimedBy?: string; // email, when someone other than the project's owner took it
+  claimedAt: Date;
+  keptAt: Date; // the last claim or keep
+  expiresAt: Date;
+}
+/** The batches out in the projects of ownerId (the actor by default; only an admin may pass another). */
+export type ListBatches = (db: Db, actor: Actor, options?: { ownerId?: string }) => Promise<BatchOverview[]>;

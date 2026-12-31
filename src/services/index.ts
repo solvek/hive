@@ -7,4 +7,5 @@ export { deleteProject, setPaused, setPriority } from "./manage.js";
 export { listPages, setStatus } from "./pages.js";
 export { countProjects, getProject, listChapters, listProjects } from "./read.js";
 export { applyChanges } from "./changes.js";
+export { listBatches } from "./batches.js";
 export { claim, expireBatches, keep, release } from "./work.js";

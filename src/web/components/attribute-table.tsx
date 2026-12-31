@@ -11,7 +11,7 @@ const URL_PATTERN = /(?<!\w)https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)]/g;
 type Words = (typeof attributeWords)[keyof typeof attributeWords];
 
 /** Splits text into plain parts and links. Hono escapes every plain part. */
-function linkify(text: string): Child[] {
+export function linkify(text: string): Child[] {
   const parts: Child[] = [];
   let last = 0;
   for (const match of text.matchAll(URL_PATTERN)) {

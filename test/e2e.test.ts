@@ -165,6 +165,9 @@ describe("from a new user to the progress on the site", () => {
     expect(working).toContain("night run");
     expect(working).toContain("test-harness");
     expect(cells(await get("/projects/scan", user))).toContain("In work | 8 | 40%");
+    const work = await get("/work", user);
+    expect(work).toContain("night run");
+    expect(work).toContain('href="/projects/scan/f1#p1"');
 
     const released = await call("release", {
       batch,

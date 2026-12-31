@@ -47,7 +47,7 @@ Better Auth owns `user`, `session`, `account`, `verification` and the OAuth tabl
 | `statuses` | project_id, position, name, final (pages in it are finished) |
 | `chapters` | id, project_id, key (unique in project), name, priority (0 low, 1 normal, 2 high), page_count |
 | `pages` | chapter_id, number, status (position), batch_id — primary key (chapter_id, number), indexes (chapter_id, status) and (batch_id) |
-| `batches` | id, chapter_id, user_id, ref, session_name, harness, version, session_attrs (jsonb), expires_at |
+| `batches` | id, chapter_id, user_id, ref, session_name, harness, version, session_attrs (jsonb), claimed_at, expires_at (the last report is an hour before it) |
 | `attributes` | project_id, chapter_id (0 = project), page (0 = none), name, value |
 
 Counts are queried with the indexes; add a counter table only if a measured query is slow.

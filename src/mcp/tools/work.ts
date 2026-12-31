@@ -53,7 +53,7 @@ const claimInput = z.object({
     .enum(["low", "normal", "high"])
     .optional()
     .describe("only chapters of this priority or higher"),
-  session: orJson(SessionArgs).optional().describe("who takes the pages; missing fields come from the client"),
+  session: orJson(SessionArgs).optional().describe("shown to the owner: name it after your chat or task, attrs.url may link to it; the rest comes from the client"),
 });
 
 export const claimTool: ToolDef<typeof claimInput.shape> = {

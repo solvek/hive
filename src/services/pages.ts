@@ -1,20 +1,19 @@
 /** Reading pages and changing their status. Claiming and releasing pages are in work.ts. */
 import { z } from "zod";
 import { HiveError } from "../core/errors.js";
-import type { Attrs, AttrQuery, Page, Ref, SessionInfo } from "../core/types.js";
+import type { Attrs, AttrQuery, Page, Ref } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
 import { type AttrRow, pickAttrs } from "./attrs.js";
 import { findChapter, multirange, statusPosition } from "./common.js";
 import type { ListPages, SetStatus } from "./contract.js";
+import { sessionOf, type SessionRow } from "./session.js";
 import { expireBatches } from "./work.js";
 
 const WindowSchema = z.object({
   limit: z.number().int().min(1).max(5000).default(500),
   offset: z.number().int().min(0).default(0),
 });
-
-const SessionAttrsSchema = z.record(z.string(), z.string());
 
 /** The WHERE clause for pages of a ref. Aliases: c = chapters, p = pages. */
 function refFilter(projectId: number, ref: Ref): { where: string[]; params: unknown[] } {
@@ -31,25 +30,12 @@ function refFilter(projectId: number, ref: Ref): { where: string[]; params: unkn
   return { where, params };
 }
 
-interface PageRow {
+interface PageRow extends SessionRow {
   chapter: string;
   chapter_id: number;
   number: number;
   status: string;
   batch_id: number | null;
-  session_name: string | null;
-  harness: string | null;
-  version: string | null;
-  session_attrs: unknown;
-}
-
-function sessionOf(row: PageRow): SessionInfo {
-  return {
-    name: row.session_name ?? "",
-    harness: row.harness ?? "",
-    version: row.version ?? "",
-    attrs: SessionAttrsSchema.parse(row.session_attrs),
-  };
 }
 
 function toPage(row: PageRow, attrs: Attrs | undefined): Page {

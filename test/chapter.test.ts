@@ -150,7 +150,7 @@ describe("chapter page", () => {
       session,
     });
     const html = await (await get("/projects/book/ch2", "owner")).text();
-    expect(html.split('<tr class="busy">').length - 1).toBe(2);
+    expect(html.split('<tr class="busy"').length - 1).toBe(2);
     expect(html.split("<td>In work</td>").length - 1).toBe(2);
     expect(html.split("<td>Free</td>").length - 1).toBe(3);
   });

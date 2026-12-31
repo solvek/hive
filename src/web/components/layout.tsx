@@ -8,6 +8,7 @@ import type { Lang } from "../i18n/dictionary.js";
 export const NAV_PATHS = {
   home: "/projects",
   projects: "/projects",
+  work: "/work",
   account: "/password",
   users: "/admin",
   signOut: "/logout",
@@ -46,6 +47,9 @@ export function Layout(props: LayoutProps) {
                 <ul>
                   <li>
                     <a href={NAV_PATHS.projects}>{words.projects}</a>
+                  </li>
+                  <li>
+                    <a href={NAV_PATHS.work}>{words.work}</a>
                   </li>
                   <li>
                     <a href={NAV_PATHS.account}>{words.account}</a>

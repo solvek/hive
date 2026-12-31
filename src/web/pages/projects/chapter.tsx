@@ -165,7 +165,7 @@ function ChapterPage(props: ChapterPageProps) {
               </thead>
               <tbody>
                 {pages.map((page) => (
-                  <tr class={page.busy ? "busy" : undefined}>
+                  <tr class={page.busy ? "busy" : undefined} id={`p${String(page.number)}`}>
                     <td>
                       <a href={`${path}/${String(page.number)}`}>{String(page.number)}</a>
                     </td>

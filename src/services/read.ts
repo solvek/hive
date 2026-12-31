@@ -6,13 +6,12 @@ import type {
   Attrs,
   ChapterSummary,
   Counts,
-  Priority,
   ProjectSummary,
 } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
 import { pickAttrs } from "./attrs.js";
-import { statusPosition } from "./common.js";
+import { statusPosition, toPriority } from "./common.js";
 import type { CountProjects, GetProject, ListChapters, ListProjects, ReadOptions } from "./contract.js";
 import { expireBatches } from "./work.js";
 
@@ -73,11 +72,6 @@ const PROJECT_SELECT = `
   select p.id, p.key, p.name, p.owner_id, p.paused,
     coalesce((select max(c.priority) from chapters c where c.project_id = p.id), 1) as priority
   from projects p`;
-
-function toPriority(value: number): Priority {
-  if (value === 0 || value === 1 || value === 2) return value;
-  throw new Error(`Priority ${String(value)} is outside 0..2`);
-}
 
 function group<T>(items: readonly T[], keyOf: (item: T) => number | null): Map<number, T[]> {
   const groups = new Map<number, T[]>();

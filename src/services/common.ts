@@ -1,3 +1,4 @@
+import type { Priority } from "../core/types.js";
 /** Checks and lookups that several services share. */
 import { z } from "zod";
 import { HiveError } from "../core/errors.js";
@@ -64,4 +65,10 @@ export async function findChapter(db: Db, projectId: number, key: string): Promi
   const id = rows[0]?.id;
   if (id === undefined) throw new HiveError("not_found", `Chapter "${key}" not found`);
   return id;
+}
+
+/** A stored priority; the database allows 0 to 2 only. */
+export function toPriority(value: number): Priority {
+  if (value === 0 || value === 1 || value === 2) return value;
+  throw new Error(`Priority ${String(value)} is outside 0..2`);
 }
