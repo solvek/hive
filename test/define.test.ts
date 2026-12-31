@@ -300,20 +300,43 @@ describe("defineProject on an existing project", () => {
     },
   );
 
-  it("gives a stranger not_found and leaves the project as it was", async () => {
+  it("gives a stranger conflict, saying the key is taken, and leaves the project as it was", async () => {
     const db = await open("change_stranger");
     await defineProject(db, owner, book);
     const error = await failure(
       defineProject(db, stranger, { project: "book", name: "Mine" }),
     );
-    expect(error.code).toBe("not_found");
+    expect(error.code).toBe("conflict");
+    expect(error.message).toBe('Key "book" is taken');
     expect(await db.query("select name from projects")).toEqual([{ name: "The Book" }]);
   });
 
-  it("lets an admin change another owner's project", async () => {
+  it("gives a stranger conflict for a new project of a key that is taken", async () => {
+    const db = await open("change_stranger_new");
+    await defineProject(db, owner, book);
+    const error = await failure(
+      defineProject(db, stranger, { project: "book", name: "Mine", statuses: ["todo"] }),
+    );
+    expect(error.code).toBe("conflict");
+    expect(await count(db, "statuses")).toBe(2);
+  });
+
+  it("lets an admin change another owner's project and names that owner", async () => {
     const db = await open("change_admin");
     await defineProject(db, owner, book);
-    await defineProject(db, { userId: "root", isAdmin: true }, { project: "book", name: "Admin" });
+    const result = await defineProject(
+      db,
+      { userId: "root", isAdmin: true },
+      { project: "book", name: "Admin" },
+    );
+    expect(result).toEqual({ otherOwnerEmail: "owner@example.com" });
     expect(await db.query("select name from projects")).toEqual([{ name: "Admin" }]);
+  });
+
+  it("names no other owner when the owner changes the own project", async () => {
+    const db = await open("change_own");
+    await defineProject(db, owner, book);
+    const result = await defineProject(db, owner, { project: "book", name: "Mine" });
+    expect(result).toEqual({ otherOwnerEmail: null });
   });
 });

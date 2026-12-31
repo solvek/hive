@@ -4,7 +4,6 @@ import { HiveError } from "../core/errors.js";
 import { isKey } from "../core/refs.js";
 import type { Actor, Priority } from "../core/types.js";
 import type { Db } from "../db/contract.js";
-import { findProject, type ProjectAccess } from "./access.js";
 import {
   hasNoNul,
   MAX_NAME_LENGTH,
@@ -14,7 +13,7 @@ import {
   PageSchema,
   PrioritySchema,
 } from "./common.js";
-import type { DefineProject } from "./contract.js";
+import type { DefineProject, DefineResult } from "./contract.js";
 
 const KeySchema = z.string().refine(isKey, "a key is 1 to 6 lowercase letters or digits");
 const NameSchema = z
@@ -147,12 +146,12 @@ async function createProject(tx: Db, actor: Actor, data: NewProject): Promise<vo
 }
 
 /** Statuses and page counts are fixed once pages exist; equal values are accepted. */
-async function changeProject(tx: Db, access: ProjectAccess, data: Definition): Promise<void> {
+async function changeProject(tx: Db, projectId: number, data: Definition): Promise<void> {
   // Changes of one project run one after another, so two calls cannot both add a chapter.
-  await tx.query("select id from projects where id = $1 for no key update", [access.id]);
+  await tx.query("select id from projects where id = $1 for no key update", [projectId]);
   const statuses = await tx.query<{ name: string }>(
     "select name from statuses where project_id = $1 order by position",
-    [access.id],
+    [projectId],
   );
   if (data.statuses !== undefined && !sameList(statuses.map((row) => row.name), data.statuses)) {
     throw invalid("statuses: cannot change once the project exists");
@@ -160,7 +159,7 @@ async function changeProject(tx: Db, access: ProjectAccess, data: Definition): P
 
   const chapters = await tx.query<{ id: number; key: string; page_count: number }>(
     "select id, key, page_count from chapters where project_id = $1",
-    [access.id],
+    [projectId],
   );
   const known = new Map(chapters.map((row) => [row.key, row]));
   const added: NewChapter[] = [];
@@ -175,20 +174,20 @@ async function changeProject(tx: Db, access: ProjectAccess, data: Definition): P
   checkNewPages(added);
 
   if (data.name !== undefined) {
-    await tx.query("update projects set name = $2 where id = $1", [access.id, data.name]);
+    await tx.query("update projects set name = $2 where id = $1", [projectId, data.name]);
   }
   if (data.paused !== undefined) {
-    await tx.query("update projects set paused = $2 where id = $1", [access.id, data.paused]);
+    await tx.query("update projects set paused = $2 where id = $1", [projectId, data.paused]);
   }
   if (data.priority !== undefined) {
     await tx.query("update chapters set priority = $2 where project_id = $1", [
-      access.id,
+      projectId,
       data.priority,
     ]);
   }
 
   for (const chapter of added) {
-    await insertChapter(tx, access.id, {
+    await insertChapter(tx, projectId, {
       key: chapter.key,
       name: chapter.name ?? chapter.key,
       priority: chapter.priority ?? data.priority ?? 1,
@@ -214,17 +213,32 @@ function sameList(stored: string[], wanted: string[]): boolean {
   return stored.length === wanted.length && stored.every((name, i) => name === wanted[i]);
 }
 
-export const defineProject: DefineProject = async (db, actor, input) => {
+/** The e-mail of the owner, when the actor changed a project that another user owns; null otherwise. */
+async function otherOwnerEmail(tx: Db, actor: Actor, ownerId: string): Promise<string | null> {
+  if (ownerId === actor.userId) return null;
+  const rows = await tx.query<{ email: string }>('select email from "user" where id = $1', [ownerId]);
+  const email = rows[0]?.email;
+  if (email === undefined) throw new Error("project owner has no user row");
+  return email;
+}
+
+export const defineProject: DefineProject = async (db, actor, input): Promise<DefineResult> => {
   const data = parseOrInvalid(DefinitionSchema, input, "Project");
-  await db.tx(async (tx) => {
-    const existing = await tx.query<{ id: number }>("select id from projects where key = $1", [
-      data.project,
-    ]);
-    if (existing.length === 0) {
+  return db.tx(async (tx): Promise<DefineResult> => {
+    const existing = await tx.query<{ id: number; owner_id: string }>(
+      "select id, owner_id from projects where key = $1",
+      [data.project],
+    );
+    const row = existing[0];
+    if (row === undefined) {
       await createProject(tx, actor, requireNew(data));
-      return;
+      return { otherOwnerEmail: null };
     }
-    const access = await findProject(tx, actor, data.project);
-    await changeProject(tx, access, data);
+    // A key of another owner is taken: only an admin may change that project, and says whose it is.
+    if (row.owner_id !== actor.userId && !actor.isAdmin) {
+      throw new HiveError("conflict", `Key "${data.project}" is taken`);
+    }
+    await changeProject(tx, row.id, data);
+    return { otherOwnerEmail: await otherOwnerEmail(tx, actor, row.owner_id) };
   });
 };

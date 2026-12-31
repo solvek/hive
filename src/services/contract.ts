@@ -26,7 +26,11 @@ export interface ProjectDefinition {
   chapters?: { key: string; name?: string; pages?: number; priority?: Priority }[]; // pages required when new, then fixed
 }
 
-export type DefineProject = (db: Db, actor: Actor, input: ProjectDefinition) => Promise<void>;
+/** otherOwnerEmail is set when an admin changed a project that another user owns. */
+export interface DefineResult {
+  otherOwnerEmail: string | null;
+}
+export type DefineProject = (db: Db, actor: Actor, input: ProjectDefinition) => Promise<DefineResult>;
 /** ownerId defaults to the actor; only an admin may pass another one. */
 export type ListProjects = (db: Db, actor: Actor, options: ReadOptions & { ownerId?: string }) => Promise<ProjectSummary[]>;
 export type GetProject = (db: Db, actor: Actor, project: string, options: ReadOptions) => Promise<ProjectSummary>;

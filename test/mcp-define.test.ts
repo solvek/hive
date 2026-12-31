@@ -6,14 +6,22 @@ import { callTool, type Handler } from "./helpers/mcp.js";
 import { addUser } from "./helpers/user.js";
 
 const owner: Actor = { userId: "owner", isAdmin: false };
+const stranger: Actor = { userId: "stranger", isAdmin: false };
+const root: Actor = { userId: "root", isAdmin: true };
 
 let db: TestDb;
 let handler: Handler;
+let strangerHandler: Handler;
+let rootHandler: Handler;
 
 beforeAll(async () => {
   db = await testDb("mcp_define");
   await addUser(db, "owner");
+  await addUser(db, "stranger");
+  await addUser(db, "root", true);
   handler = mcpHandler(() => Promise.resolve({ db, actor: owner, client: {} }));
+  strangerHandler = mcpHandler(() => Promise.resolve({ db, actor: stranger, client: {} }));
+  rootHandler = mcpHandler(() => Promise.resolve({ db, actor: root, client: {} }));
 });
 
 afterAll(async () => {
@@ -57,5 +65,28 @@ describe("the define tool", () => {
   it("answers invalid when a new project has no statuses", async () => {
     const answer = await callTool(handler, "define", { project: "nostat", name: "No statuses" });
     expect(answer).toEqual({ text: "invalid: statuses: required when the project is new", isError: true });
+  });
+
+  it("answers conflict when another owner's key is taken, and changes nothing", async () => {
+    const answer = await callTool(strangerHandler, "define", { project: "scan", name: "Mine" });
+    expect(answer).toEqual({ text: 'conflict: Key "scan" is taken', isError: true });
+    const projects = await callTool(handler, "list", {});
+    expect(projects.text).toBe('scan "New scans" high paused');
+  });
+
+  it("answers conflict for a new project on a key that is taken", async () => {
+    const answer = await callTool(strangerHandler, "define", {
+      project: "scan",
+      name: "Mine",
+      statuses: ["new"],
+    });
+    expect(answer).toEqual({ text: 'conflict: Key "scan" is taken', isError: true });
+  });
+
+  it("answers with the owner's e-mail when an admin changes another owner's project", async () => {
+    const answer = await callTool(rootHandler, "define", { project: "scan", name: "Admin name" });
+    expect(answer).toEqual({ text: "ok, project of owner@example.com", isError: false });
+    const projects = await callTool(handler, "list", {});
+    expect(projects.text).toBe('scan "Admin name" high paused');
   });
 });

@@ -50,7 +50,8 @@ export const define: ToolDef<typeof input.shape> = {
   description: "Creates a project, or changes one of yours: name, paused, priority and chapters.",
   input,
   run: async (args, { db, actor }) => {
-    await defineProject(db, actor, definition(args));
+    const result = await defineProject(db, actor, definition(args));
+    if (result.otherOwnerEmail !== null) return `ok, project of ${result.otherOwnerEmail}`;
     return `ok ${args.project}`;
   },
 };
