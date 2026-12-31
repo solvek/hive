@@ -5,6 +5,7 @@ import { define } from "./define.js";
 import { list } from "./list.js";
 import { pages } from "./pages.js";
 import { set } from "./set.js";
+import { workTools } from "./work.js";
 
 /** Hands one tool, with its own argument types, to whoever registers it. */
 export type ToolEntry = (use: <Shape extends z.ZodRawShape>(tool: ToolDef<Shape>) => void) => void;
@@ -20,4 +21,5 @@ export const tools: readonly ToolEntry[] = [
   entry(list),
   entry(pages),
   entry(set),
+  ...workTools,
 ];

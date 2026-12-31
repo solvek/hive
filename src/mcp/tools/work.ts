@@ -1,0 +1,141 @@
+/** Taking pages into work: the tools claim, keep and release. */
+import { z } from "zod";
+import { HiveError } from "../../core/errors.js";
+import { parseRanges, type Range } from "../../core/ranges.js";
+import { parseRef } from "../../core/refs.js";
+import type { Priority, SessionInfo } from "../../core/types.js";
+import type { ClaimRequest, ReleaseUpdate } from "../../services/contract.js";
+import {
+  claim as claimPages,
+  keep as keepBatches,
+  release as releaseBatch,
+} from "../../services/work.js";
+import type { ToolContext, ToolDef } from "../contract.js";
+import type { ToolEntry } from "./index.js";
+
+const PRIORITY: Record<"low" | "normal" | "high", Priority> = { low: 0, normal: 1, high: 2 };
+
+const SessionArgs = z.object({
+  name: z.string().min(1).optional(),
+  harness: z.string().optional(),
+  version: z.string().optional(),
+  attrs: z.record(z.string(), z.string()).optional(),
+});
+type SessionArgs = z.infer<typeof SessionArgs>;
+
+/** Missing fields come from the MCP client info, then from the OAuth client name. */
+function sessionOf(given: SessionArgs | undefined, client: ToolContext["client"]): SessionInfo {
+  return {
+    name: given?.name ?? client.name ?? client.harness ?? "unknown",
+    harness: given?.harness ?? client.harness ?? "unknown",
+    version: given?.version ?? client.version ?? "unknown",
+    attrs: given?.attrs ?? client.attrs ?? {},
+  };
+}
+
+/** Whole minutes until the batch expires, rounded: a fresh batch has 60. */
+function minutesLeft(expiresAt: Date): number {
+  return Math.max(0, Math.round((expiresAt.getTime() - Date.now()) / 60_000));
+}
+
+const claimInput = z.object({
+  ref: z
+    .string()
+    .describe('"proj" (any chapter, highest priority first), "proj-ch" or "proj-ch-4,10-25" for given pages'),
+  size: z.number().int().min(1).optional().describe("how many free pages; 10 by default, all free ones for ranges"),
+  status: z.string().optional().describe("only free pages in this status"),
+  min_priority: z
+    .enum(["low", "normal", "high"])
+    .optional()
+    .describe("only chapters of this priority or higher"),
+  session: SessionArgs.optional().describe("who takes the pages; missing fields come from the client"),
+});
+
+export const claimTool: ToolDef<typeof claimInput.shape> = {
+  name: "claim",
+  description: "Takes free pages into work for an hour; answers the batch reference to keep and release.",
+  input: claimInput,
+  run: async ({ ref, size, status, min_priority, session }, context) => {
+    const request: ClaimRequest = {
+      ref: parseRef(ref),
+      session: sessionOf(session, context.client),
+    };
+    if (size !== undefined) request.size = size;
+    if (status !== undefined) request.status = status;
+    if (min_priority !== undefined) request.minPriority = PRIORITY[min_priority];
+
+    const claimed = await claimPages(context.db, context.actor, request);
+    if (claimed === null) return "none free";
+    return `${claimed.batch} ${String(minutesLeft(claimed.expiresAt))} min left`;
+  },
+};
+
+const keepInput = z.object({
+  batches: z.array(z.string().min(1)).min(1).describe('batch references, such as "scan-f12-1-8"'),
+});
+
+export const keepTool: ToolDef<typeof keepInput.shape> = {
+  name: "keep",
+  description: "Extends your batches by an hour; answers ok, or the batches that have expired.",
+  input: keepInput,
+  run: async ({ batches }, { db, actor }) => {
+    const { expired } = await keepBatches(db, actor, batches);
+    return expired.length === 0 ? "ok" : `expired: ${expired.join(",")}`;
+  },
+};
+
+/** Page ranges as text, such as "1-40,45"; a malformed text is the agent's error. */
+function rangesOf(text: string): Range[] {
+  try {
+    return parseRanges(text);
+  } catch (error) {
+    if (error instanceof RangeError) throw new HiveError("invalid", error.message);
+    throw error;
+  }
+}
+
+const releaseInput = z.object({
+  batch: z.string().min(1).describe('the batch reference, such as "scan-f12-1-8"'),
+  updates: z
+    .array(
+      z.object({
+        range: z.string().min(1).describe('pages of the batch, such as "1-40,45"'),
+        status: z.string().optional(),
+        attrs: z
+          .record(z.string(), z.string().nullable())
+          .optional()
+          .describe("attribute values; null removes the attribute"),
+      }),
+    )
+    .optional()
+    .describe("status and attributes to set for ranges of the batch before it is freed"),
+});
+
+export const releaseTool: ToolDef<typeof releaseInput.shape> = {
+  name: "release",
+  description: "Frees the pages of a batch, optionally setting their status and attributes per range.",
+  input: releaseInput,
+  run: async ({ batch, updates }, { db, actor }) => {
+    const changes: ReleaseUpdate[] | undefined = updates?.map((update) => {
+      const change: ReleaseUpdate = { ranges: rangesOf(update.range) };
+      if (update.status !== undefined) change.status = update.status;
+      if (update.attrs !== undefined) change.attrs = update.attrs;
+      return change;
+    });
+    await releaseBatch(db, actor, batch, changes);
+    return "ok";
+  },
+};
+
+/** The three batch tools, registered together (type-only import of index.ts avoids a cycle). */
+export const workTools: readonly ToolEntry[] = [
+  (use) => {
+    use(claimTool);
+  },
+  (use) => {
+    use(keepTool);
+  },
+  (use) => {
+    use(releaseTool);
+  },
+];
