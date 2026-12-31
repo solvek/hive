@@ -24,6 +24,24 @@ afterAll(async () => {
 });
 
 describe("database", () => {
+  it("a second testDb with the same name waits until the first one closes", async () => {
+    const first = await open("isolation");
+    await first.query(insertProject, ["owner", "first", "First"]);
+    let secondOpened = false;
+    const second = testDb("isolation").then((db) => {
+      secondOpened = true;
+      return db;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(secondOpened).toBe(false);
+    expect(await projectCount(first)).toBe(1);
+    await first.close();
+    opened.splice(opened.indexOf(first), 1);
+    const reopened = await second;
+    opened.push(reopened);
+    expect(await projectCount(reopened)).toBe(0);
+  });
+
   it("a second migrate applies nothing", async () => {
     const db = await open("migrate");
     expect(await migrate(db)).toEqual([]);
