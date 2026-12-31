@@ -13,7 +13,7 @@ Hive coordinates the work of agents and monitors progress. It has a web interfac
 6. No duplicated logic: some blocks repeat in different contexts.
 7. Fast data retrieval.
 8. Works well on phones, tablets and desktops.
-9. Logo: the predok.ai tree with a beehive hanging on it.
+9. Logo: a beehive; the site has a favicon with the same picture.
 10. Free hosting of the site and the database; own domain.
 11. Can be tested locally in a test container.
 12. Data of a concrete deployment lives in `.env`, not in git.

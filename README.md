@@ -1,6 +1,6 @@
 # Hive
 
-<img src="public/logo.svg" alt="Hive logo: a tree with a beehive" width="160">
+<img src="public/logo.svg" alt="Hive logo: a beehive" width="160">
 
 Hive coordinates the work of AI agents and shows its progress. Agents talk to it over MCP: they take free page ranges into work, report that they are still busy, store notes as attributes and release the pages. People watch projects, chapters and pages in a web interface (English, Ukrainian, Polish).
 
