@@ -3,7 +3,7 @@
 ## Stack
 | Layer | Choice | Why |
 | --- | --- | --- |
-| Hosting | Vercel Hobby, Hono as a Node function, `public/` from the CDN | free, no build setup, own domain with one DNS record |
+| Hosting | Vercel Hobby, Hono as a Node function, `public/` from the CDN | free, own domain with one DNS record; `tsc` compiles `src/` to `dist/` and `server.js` loads it (Vercel's builder leaves out `.tsx`) |
 | Database | Supabase free (PostgreSQL), plain SQL migrations, `pg` | real Postgres, safe page claiming; local tests need only Postgres |
 | Accounts | Better Auth with the `admin` plugin, public sign-up off | sessions, password hashing, add, list, delete, reset |
 | MCP authorization | Better Auth `@better-auth/mcp` and `@better-auth/cimd` | OAuth with the site's own sign-in |

@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["node_modules", ".vercel", "eslint.config.js", "public/app.js"] },
+  { ignores: ["node_modules", ".vercel", "dist", "server.js", "eslint.config.js", "public/app.js"] },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,
