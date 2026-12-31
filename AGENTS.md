@@ -16,7 +16,7 @@ Tests need PostgreSQL in `DATABASE_URL` (`docker compose` provides it). In a Cla
 
 ## Code
 - Relative imports end in `.js`.
-- English only: code, comments, docs, commit messages.
+- English only: code, comments, docs, commit messages. The one exception is `docs/deploy.uk.md`, the owner's Ukrainian copy of `docs/deploy.md`: change both together.
 - TypeScript strict. No `any`, no non-null assertions, no `@ts-ignore`; `as` only right after runtime validation.
 - Validate all input (HTTP forms, MCP arguments, environment) with Zod at the boundary.
 - One logic, one place: `src/services` is the only way web and MCP read or write data. Reuse UI components.

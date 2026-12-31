@@ -1,11 +1,13 @@
 # Deploying Hive: step by step
 
+[Українською](deploy.uk.md)
+
 For the owner. About 30 to 40 minutes. Placeholders such as `<domain>` stand for your values; never commit real ones.
 
 Checked against the vendors' documentation on 2026-12-31. A step marked **†** could not be checked (a button may be named differently). Nobody has deployed Hive yet.
 
 ## 0. Before you start
-- [ ] The code is ready: `src/app.ts` exists (task T30) and `.github/workflows/release.yml` exists (task T32). Until then the site only answers "Hive". Parts 1, 2 and 5 can be done earlier.
+- [ ] The application is ready. Releasing by tag (part 6) also needs `.github/workflows/release.yml` (task T32).
 - [ ] On your computer: Git, Node.js 22 or newer, `corepack enable` for pnpm.
 - [ ] Accounts: GitHub (owner of `solvek/hive`), Supabase, Vercel, the Cloudflare account that holds the domain.
 
@@ -49,7 +51,7 @@ openssl rand -hex 32      # CRON_SECRET
 | `MIGRATIONS_DATABASE_URL` | session pooler string with the same ending |
 | `APP_URL` | `https://<domain>`, no slash at the end |
 | `BETTER_AUTH_SECRET` | first secret (at least 32 characters) |
-| `CRON_SECRET` | second secret |
+| `CRON_SECRET` | second secret (at least 32 characters) |
 | `ADMIN_EMAIL` | your e-mail: the superadmin's login |
 
 ## 3. Create the tables and the superadmin
