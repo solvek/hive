@@ -249,3 +249,55 @@ describe("indexes", () => {
     );
   });
 });
+
+describe("a visitor without a session at the authorization endpoint", () => {
+  const callback = "https://untrusted.example/cb";
+
+  async function authorize(extra: Record<string, string>, headers: Record<string, string> = {}) {
+    const made = await register({ redirect_uris: [callback] });
+    const { client_id } = z.object({ client_id: z.string() }).parse(await made.json());
+    const query = new URLSearchParams({
+      response_type: "code",
+      client_id,
+      redirect_uri: callback,
+      state: "s",
+      code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      code_challenge_method: "S256",
+      resource: `${APP_URL}/mcp`,
+      ...extra,
+    });
+    return send(`/api/auth/oauth2/authorize?${query.toString()}`, { headers });
+  }
+
+  it("gets an error instead of a redirect to the client for prompt=none", async () => {
+    const response = await authorize({ prompt: "none" });
+    expect(response.status).toBe(400);
+    expect(response.headers.get("location")).toBeNull();
+    expect(await response.json()).toMatchObject({ error: "login_required" });
+  });
+
+  it("is not sent to the client by a faulty request either", async () => {
+    const response = await authorize({ scope: "nonsense" });
+    expect(response.status).toBe(400);
+    expect(response.headers.get("location")).toBeNull();
+    expect(await response.json()).toMatchObject({ error: "invalid_scope" });
+  });
+
+  it("still goes to the sign-in page", async () => {
+    const response = await authorize({});
+    expect(response.status).toBe(302);
+    expect(new URL(response.headers.get("location") ?? "", APP_URL).pathname).toBe("/login");
+  });
+
+  it("does not stop a signed-in user from being sent back to the client", async () => {
+    const signedIn = await send("/login", {
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ email: "root@example.com", password: "root-password-1" }).toString(),
+    });
+    const cookie = signedIn.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
+    const response = await authorize({ prompt: "none" }, { cookie });
+    const location = new URL(response.headers.get("location") ?? "", APP_URL);
+    expect(location.origin + location.pathname).toBe(callback);
+    expect(location.searchParams.get("error")).toBe("consent_required");
+  });
+});

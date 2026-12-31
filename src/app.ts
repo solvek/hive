@@ -6,7 +6,13 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { getActor } from "./auth/actor.js";
 import type { Auth } from "./auth/config.js";
-import { authBodyLimit, isPublicAuthPath, limitRegistration, mcpBodyLimit } from "./auth/http.js";
+import {
+  authBodyLimit,
+  isPublicAuthPath,
+  keepStrangerOnSite,
+  limitRegistration,
+  mcpBodyLimit,
+} from "./auth/http.js";
 import { mcpEndpoint } from "./auth/mcp.js";
 import { type ErrorCode, HiveError } from "./core/errors.js";
 import type { Db } from "./db/contract.js";
@@ -91,6 +97,7 @@ export function createApp({ db, auth, cronSecret }: AppOptions): Hono<{ Variable
   // Before the view middleware: these need no session, and /mcp must never pass without its token check.
   app.all("/mcp", mcpBodyLimit, (c) => mcpEndpoint(auth, db)(c.req.raw));
   app.post("/api/auth/oauth2/register", authBodyLimit, limitRegistration);
+  app.use("/api/auth/oauth2/authorize", keepStrangerOnSite(auth));
   app.all("/api/auth/*", authBodyLimit, (c) =>
     isPublicAuthPath(c.req.path) ? auth.handler(c.req.raw) : c.text("Not Found", 404),
   );
