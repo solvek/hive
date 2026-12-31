@@ -8,7 +8,7 @@ Checked on 2026-12-31 against the code on `main` and the sources of the librarie
 
 ## 0. Before you start
 - [ ] The code is on `main`: the application and `.github/workflows/release.yml` for releasing by tag (part 6).
-- [ ] On your computer: Git, Node.js 22 or newer, `corepack enable` for pnpm.
+- [ ] On your computer: Git, Node.js 24, `corepack enable` for pnpm.
 - [ ] Accounts: GitHub (owner of `solvek/hive`), Supabase, Vercel, the Cloudflare account that holds the domain.
 
 ```sh
