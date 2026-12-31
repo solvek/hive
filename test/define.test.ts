@@ -135,15 +135,128 @@ describe("defineProject", () => {
     },
   );
 
-  it("refuses a taken key as conflict and leaves the first project as it was", async () => {
-    const db = await open("define_conflict");
+});
+
+describe("defineProject on an existing project", () => {
+  const stranger: Actor = { userId: "stranger", isAdmin: false };
+
+  const changes: [string, ProjectDefinition][] = [
+    ["other statuses", { project: "book", name: "Renamed", statuses: ["todo"] }],
+    ["the same statuses in another order", { project: "book", name: "Renamed", statuses: ["done", "todo"] }],
+    [
+      "more pages in a known chapter",
+      { project: "book", name: "Renamed", chapters: [{ key: "ch1", pages: 4 }] },
+    ],
+    [
+      "fewer pages in a known chapter",
+      { project: "book", name: "Renamed", chapters: [{ key: "ch2", pages: 1 }] },
+    ],
+    ["a new chapter without pages", { project: "book", name: "Renamed", chapters: [{ key: "ch3" }] }],
+  ];
+
+  it("changes name and paused of the owner's project", async () => {
+    const db = await open("change_flags");
     await defineProject(db, owner, book);
-    const error = await failure(
-      defineProject(db, owner, { ...book, name: "Other", chapters: [{ key: "ch9", pages: 5 }] }),
-    );
-    expect(error.code).toBe("conflict");
-    expect(await db.query("select name from projects")).toEqual([{ name: "The Book" }]);
+    await defineProject(db, owner, { project: "book", name: "Renamed", paused: true });
+    expect(await db.query("select name, paused from projects")).toEqual([
+      { name: "Renamed", paused: true },
+    ]);
     expect(await count(db, "chapters")).toBe(2);
     expect(await count(db, "pages")).toBe(5);
+  });
+
+  it("adds a chapter with its pages and keeps the old pages", async () => {
+    const db = await open("change_add");
+    await defineProject(db, owner, book);
+    await defineProject(db, owner, { project: "book", chapters: [{ key: "ch3", pages: 4 }] });
+    expect(await db.query("select key, page_count from chapters order by key")).toEqual([
+      { key: "ch1", page_count: 3 },
+      { key: "ch2", page_count: 2 },
+      { key: "ch3", page_count: 4 },
+    ]);
+    expect(await count(db, "pages")).toBe(9);
+    expect(
+      await db.query(
+        "select p.number from pages p join chapters c on c.id = p.chapter_id where c.key = 'ch1' order by p.number",
+      ),
+    ).toEqual([{ number: 1 }, { number: 2 }, { number: 3 }]);
+  });
+
+  it("changes the name and the priority of a known chapter", async () => {
+    const db = await open("change_chapter");
+    await defineProject(db, owner, book);
+    await defineProject(db, owner, {
+      project: "book",
+      chapters: [{ key: "ch2", name: "Renamed", priority: 0 }],
+    });
+    expect(await db.query("select key, name, priority from chapters order by key")).toEqual([
+      { key: "ch1", name: "ch1", priority: 1 },
+      { key: "ch2", name: "Renamed", priority: 0 },
+    ]);
+  });
+
+  it("a project priority sets all chapters, and a chapter's own priority wins over it", async () => {
+    const db = await open("change_priority");
+    await defineProject(db, owner, book);
+    await defineProject(db, owner, {
+      project: "book",
+      priority: 0,
+      chapters: [{ key: "ch2", priority: 2 }],
+    });
+    expect(await db.query("select key, priority from chapters order by key")).toEqual([
+      { key: "ch1", priority: 0 },
+      { key: "ch2", priority: 2 },
+    ]);
+    await defineProject(db, owner, { project: "book", priority: 2 });
+    expect(await db.query("select priority from chapters order by key")).toEqual([
+      { priority: 2 },
+      { priority: 2 },
+    ]);
+  });
+
+  it("accepts statuses and pages equal to the stored ones", async () => {
+    const db = await open("change_equal");
+    await defineProject(db, owner, book);
+    await defineProject(db, owner, {
+      project: "book",
+      statuses: ["todo", "done"],
+      chapters: [{ key: "ch1", pages: 3 }],
+    });
+    expect(await count(db, "statuses")).toBe(2);
+    expect(await count(db, "pages")).toBe(5);
+  });
+
+  it.each(changes.map(([label, input], index) => ({ label, input, index })))(
+    "refuses $label as invalid and changes nothing",
+    async ({ input, index }) => {
+      const db = await open(`change_invalid_${String(index)}`);
+      await defineProject(db, owner, book);
+      const error = await failure(defineProject(db, owner, input));
+      expect(error.code).toBe("invalid");
+      expect(await db.query("select name from projects")).toEqual([{ name: "The Book" }]);
+      expect(await db.query("select name from statuses order by position")).toEqual([
+        { name: "todo" },
+        { name: "done" },
+      ]);
+      expect(await count(db, "chapters")).toBe(2);
+      expect(await count(db, "pages")).toBe(5);
+    },
+  );
+
+  it("gives a stranger not_found and leaves the project as it was", async () => {
+    const db = await open("change_stranger");
+    await defineProject(db, owner, book);
+    const error = await failure(
+      defineProject(db, stranger, { project: "book", name: "Mine" }),
+    );
+    expect(error.code).toBe("not_found");
+    expect(await db.query("select name from projects")).toEqual([{ name: "The Book" }]);
+  });
+
+  it("lets an admin change another owner's project", async () => {
+    const db = await open("change_admin");
+    await defineProject(db, owner, book);
+    await defineProject(db, { userId: "root", isAdmin: true }, { project: "book", name: "Admin" });
+    expect(await db.query("select name from projects")).toEqual([{ name: "Admin" }]);
   });
 });
