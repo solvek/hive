@@ -71,3 +71,9 @@ describe("layout", () => {
     }
   });
 });
+
+describe("document type", () => {
+  it("starts the page with a doctype, so browsers do not use quirks mode", async () => {
+    expect(await render(member)).toMatch(/^<!doctype html><html /i);
+  });
+});
