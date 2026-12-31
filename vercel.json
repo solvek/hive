@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "tsc -p tsconfig.build.json",
+  "buildCommand": "node node_modules/typescript/bin/tsc -p tsconfig.build.json",
   "regions": ["fra1"],
   "git": { "deploymentEnabled": { "main": false } },
   "crons": [{ "path": "/api/cron/keepalive", "schedule": "0 6 * * *" }]

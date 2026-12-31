@@ -6,7 +6,6 @@ import { z } from "zod";
 import { testDb } from "./helpers/db.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const tsc = fileURLToPath(new URL("../node_modules/typescript/bin/tsc", import.meta.url));
 
 /** What Vercel does on a release: the build command of vercel.json, then server.js under plain Node. */
 describe("the production build", () => {
@@ -17,9 +16,10 @@ describe("the production build", () => {
     const { buildCommand } = z
       .object({ buildCommand: z.string() })
       .parse(JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")));
+    // Vercel does not promise node_modules/.bin on PATH, so the command names a file for node to run.
     const [command, ...args] = buildCommand.split(" ");
-    expect(command).toBe("tsc");
-    execFileSync(process.execPath, [tsc, ...args], { cwd: root });
+    expect(command).toBe("node");
+    execFileSync(process.execPath, args, { cwd: root });
 
     const script = `
       const { default: app } = await import("./server.js");
