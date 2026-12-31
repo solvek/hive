@@ -9,6 +9,7 @@ import { createAuth } from "../src/auth/config.js";
 import type { WebVariables } from "../src/web/contract.js";
 import { type TestDb, testDb } from "./helpers/db.js";
 import { callTool, type Handler } from "./helpers/mcp.js";
+import { cells } from "./helpers/html.js";
 
 const APP_URL = "http://localhost:8787";
 const env = { APP_URL, BETTER_AUTH_SECRET: "test-secret-that-is-long-enough-0123456789" };
@@ -163,7 +164,7 @@ describe("from a new user to the progress on the site", () => {
     const working = await get("/projects/scan/f1/3", user);
     expect(working).toContain("night run");
     expect(working).toContain("test-harness");
-    expect(await get("/projects/scan", user)).toContain("8 (40%)");
+    expect(cells(await get("/projects/scan", user))).toContain("In work | 8 | 40%");
 
     const released = await call("release", {
       batch,
@@ -176,14 +177,14 @@ describe("from a new user to the progress on the site", () => {
 
     const list = await get("/projects", user);
     expect(list).toContain("Parish books");
-    expect(list).toContain("done: 5 (25%)");
+    expect(cells(list)).toContain("done | 5 | 25%");
     const project = await get("/projects/scan", user);
     expect(project).toContain("Fond one");
     expect(project).toContain('href="https://example.org/books"');
-    expect(project).toContain("read: 3 (15%)");
-    expect(await get("/projects/scan/f1", user)).toContain("new: 12 (60%)");
+    expect(cells(project)).toContain("read | 3 | 15%");
+    expect(cells(await get("/projects/scan/f1", user))).toContain("new | 12 | 60%");
     const page = await get("/projects/scan/f1/3", user);
-    expect(page).toContain("<dd>done</dd>");
+    expect(page).toContain("<td>done</td>");
     expect(page).toContain("lang");
     expect(page).not.toContain("night run");
 

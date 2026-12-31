@@ -62,8 +62,8 @@ describe("page details", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("Page 4");
-    expect(html).toContain("<dd>todo</dd>");
-    expect(html).toContain("<dd>Free</dd>");
+    expect(html).toContain("<td>todo</td>");
+    expect(html).toContain("<td>Free</td>");
     expect(html).not.toContain("session-block");
     expect(html).not.toContain("Session name");
   });
@@ -76,11 +76,11 @@ describe("page details", () => {
     const response = await get("/projects/book/ch1/7", "owner");
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain("<dd>In work</dd>");
+    expect(html).toContain("<td>In work</td>");
     expect(html).toContain('class="session-block"');
-    expect(html).toContain("<dd>cli-session</dd>");
-    expect(html).toContain("<dd>claude-code</dd>");
-    expect(html).toContain("<dd>2.1</dd>");
+    expect(html).toContain("<td>cli-session</td>");
+    expect(html).toContain("<td>claude-code</td>");
+    expect(html).toContain("<td>2.1</td>");
     expect(html).toContain("<th scope=\"row\">os</th>");
     expect(html).toContain("<td><div>linux</div></td>");
   });

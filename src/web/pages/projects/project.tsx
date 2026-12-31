@@ -11,7 +11,7 @@ import { deleteProject, setPaused, setPriority } from "../../../services/manage.
 import { AttributeTable } from "../../components/attribute-table.js";
 import { ConfirmButton } from "../../components/confirm-button.js";
 import { Layout, NAV_PATHS } from "../../components/layout.js";
-import { ProgressBlock } from "../../components/progress-block.js";
+import { ProgressBar, ProgressBlock } from "../../components/progress-block.js";
 import type { View, WebVariables } from "../../contract.js";
 import { layoutWords } from "../../i18n/layout.js";
 import { projectWords } from "../../i18n/project.js";
@@ -46,9 +46,10 @@ interface ProjectPageProps {
   project: ProjectSummary;
   chapters: ChapterSummary[];
   error?: PriorityError | undefined;
+  saved?: boolean; // the priority was just changed
 }
 
-function ProjectPage({ view, project, chapters, error }: ProjectPageProps) {
+function ProjectPage({ view, project, chapters, error, saved }: ProjectPageProps) {
   const words = projectWords[view.lang];
   const base = NAV_PATHS.projects;
   const path = `${base}/${project.key}`;
@@ -61,27 +62,15 @@ function ProjectPage({ view, project, chapters, error }: ProjectPageProps) {
         { label: project.name, href: path },
       ]}
     >
-      {project.paused && <p role="status">{words.paused}</p>}
-      <ProgressBlock view={view} counts={countsOf(project.counts)} />
-
-      <section>
-        <h2>{words.attributes}</h2>
-        <AttributeTable view={view} attrs={project.attrs ?? {}} />
-      </section>
-
-      <section>
+      <ProgressBar view={view} counts={countsOf(project.counts)} />
+      <div class="actions">
         <form method="post" action={`${path}/pause`}>
           <button type="submit">{project.paused ? words.resume : words.pause}</button>
         </form>
-        {error !== undefined && (
-          <p class="error" role="alert">
-            {words[error]}
-          </p>
-        )}
         <form method="post" action={`${path}/priority`}>
           <label>
-            {words.priority}{" "}
-            <select name="priority">
+            {words.priorityAll}{" "}
+            <select name="priority" data-submit={String(project.priority)}>
               {PRIORITIES.map((value) => (
                 <option value={String(value)} selected={value === project.priority}>
                   {value === 0
@@ -92,8 +81,10 @@ function ProjectPage({ view, project, chapters, error }: ProjectPageProps) {
                 </option>
               ))}
             </select>
-          </label>{" "}
-          <button type="submit">{words.setPriority}</button>
+          </label>
+          <noscript>
+            <button type="submit">{words.setPriority}</button>
+          </noscript>
         </form>
         <ConfirmButton
           view={view}
@@ -101,6 +92,19 @@ function ProjectPage({ view, project, chapters, error }: ProjectPageProps) {
           label={words.delete}
           question={words.deleteQuestion}
         />
+      </div>
+      {saved && <p role="status">{words.saved}</p>}
+      {error !== undefined && (
+        <p class="error" role="alert">
+          {words[error]}
+        </p>
+      )}
+      {project.paused && <p role="status">{words.paused}</p>}
+      <ProgressBlock view={view} counts={countsOf(project.counts)} />
+
+      <section>
+        <h2>{words.attributes}</h2>
+        <AttributeTable view={view} attrs={project.attrs ?? {}} />
       </section>
 
       <section>
@@ -111,6 +115,7 @@ function ProjectPage({ view, project, chapters, error }: ProjectPageProps) {
             <h3>
               <a href={`${path}/${chapter.key}`}>{chapter.name}</a>
             </h3>
+            <ProgressBar view={view} counts={countsOf(chapter.counts)} />
             <ProgressBlock view={view} counts={countsOf(chapter.counts)} />
             <AttributeTable view={view} attrs={chapter.attrs ?? {}} />
           </section>
@@ -150,7 +155,13 @@ async function renderPage(
   const chapters = await listChapters(db, actor, key, options);
   const view = c.get("view");
   return c.html(
-    <ProjectPage view={view} project={project} chapters={chapters} error={error} />,
+    <ProjectPage
+      view={view}
+      project={project}
+      chapters={chapters}
+      error={error}
+      saved={c.req.method === "GET" && c.req.query("saved") === "1"}
+    />,
     status,
   );
 }
@@ -188,7 +199,7 @@ export function projectRoutes(auth: Auth) {
         const form = PriorityForm.safeParse(await c.req.parseBody());
         if (!form.success) return renderPage(c, actor, 400, "badPriority");
         await setPriority(c.get("db"), actor, key, form.data.priority);
-        return c.redirect(`${NAV_PATHS.projects}/${key}`, 303);
+        return c.redirect(`${NAV_PATHS.projects}/${key}?saved=1`, 303);
       }),
     );
 }

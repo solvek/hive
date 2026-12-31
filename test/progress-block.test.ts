@@ -1,16 +1,17 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import type { Counts } from "../src/core/types.js";
-import { ProgressBlock } from "../src/web/components/progress-block.js";
+import { ProgressBar, ProgressBlock } from "../src/web/components/progress-block.js";
 import type { View } from "../src/web/contract.js";
 import type { Lang } from "../src/web/i18n/dictionary.js";
 import { LANGS } from "../src/web/i18n/lang.js";
 import { progressWords } from "../src/web/i18n/progress.js";
+import { cells } from "./helpers/html.js";
 
 async function render(counts: Counts, lang: Lang = "en") {
   const view: View = { lang, theme: "auto" };
   const app = new Hono();
-  app.get("/", (c) => c.html(ProgressBlock({ view, counts })));
+  app.get("/", async (c) => c.html(`${String(await ProgressBar({ view, counts }))}${String(await ProgressBlock({ view, counts }))}`));
   const response = await app.request("/");
   return response.text();
 }
@@ -28,21 +29,23 @@ const sample: Counts = {
 describe("progress block", () => {
   it("shows the numbers for a sample", async () => {
     const html = await render(sample);
-    expect(html).toContain("<dd>10</dd>");
-    expect(html).toContain("<dd>3 (30%)</dd>");
-    expect(html).toContain("<dd>5 (50%)</dd>");
-    expect(html).toContain("<li>todo: 2 (20%)</li>");
-    expect(html).toContain("<li>review: 3 (30%)</li>");
-    expect(html).toContain("<li>done: 5 (50%)</li>");
+    const text = cells(html);
+    expect(text).toContain("Total pages | 10 |");
+    expect(text).toContain("In work | 3 | 30%");
+    expect(text).toContain("Completed | 5 | 50%");
+    expect(text).toContain("Status | Pages | %");
+    expect(text).toContain("todo | 2 | 20%");
+    expect(text).toContain("review | 3 | 30%");
+    expect(text).toContain("done | 5 | 50%");
     expect(html).toContain('<progress value="50" max="100"');
   });
 
   it("does not break when the total is 0", async () => {
     const html = await render({ total: 0, busy: 0, byStatus: [] });
-    expect(html).toContain("<dd>0</dd>");
-    expect(html).toContain("<dd>0 (0%)</dd>");
+    expect(cells(html)).toContain("Total pages | 0 |");
+    expect(cells(html)).toContain("In work | 0 | 0%");
     expect(html).toContain('<progress value="0" max="100"');
-    expect(html).not.toContain("<li>");
+    expect(cells(html).at(-1)).toBe("Status | Pages | %");
   });
 
   it("labels the block in every language", async () => {

@@ -118,18 +118,21 @@ describe("chapter page", () => {
   it("shows the progress block and the attributes of the chapter", async () => {
     const html = await (await get("/projects/book/ch2", "owner")).text();
     expect(html).toContain("<h2>Progress</h2>");
-    expect(html).toContain("<dd>5</dd>");
+    expect(html).toMatch(/<\/h1><progress /);
+    expect(html).toContain('<td class="num">5</td>');
     expect(html).toContain("<p>No attributes.</p>");
   });
 
   it("priority can be changed", async () => {
     const response = await post("/projects/book/ch1/priority", { priority: "2" });
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/projects/book/ch1");
+    expect(response.headers.get("location")).toBe("/projects/book/ch1?saved=1");
     expect(await priorityOf("ch1")).toBe(2);
 
     const html = await (await get("/projects/book/ch1", "owner")).text();
     expect(html).toMatch(/value="2"\s+selected/);
+    expect(html).toContain('<select name="priority" data-submit="2">');
+    expect(await (await get("/projects/book/ch1?saved=1", "owner")).text()).toContain("Priority saved");
   });
 
   it("rejects a priority outside the list with the page and status 400", async () => {

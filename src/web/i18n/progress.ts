@@ -9,6 +9,8 @@ export const progressWords = dictionary({
     completed: "Completed",
     bar: "Completed pages",
     byStatus: "By status",
+    status: "Status",
+    pages: "Pages",
   },
   uk: {
     heading: "Прогрес",
@@ -17,6 +19,8 @@ export const progressWords = dictionary({
     completed: "Завершено",
     bar: "Завершені сторінки",
     byStatus: "За статусом",
+    status: "Статус",
+    pages: "Сторінки",
   },
   pl: {
     heading: "Postęp",
@@ -25,5 +29,7 @@ export const progressWords = dictionary({
     completed: "Ukończono",
     bar: "Ukończone strony",
     byStatus: "Według statusu",
+    status: "Status",
+    pages: "Strony",
   },
 });

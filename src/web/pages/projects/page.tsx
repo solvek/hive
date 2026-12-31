@@ -78,25 +78,39 @@ function PageView(props: PageViewProps) {
       ]}
     >
       <section>
-        <dl>
-          <dt>{words.status}</dt>
-          <dd>{page.status}</dd>
-          <dt>{words.work}</dt>
-          <dd>{page.busy ? words.busy : words.free}</dd>
-        </dl>
+        <table class="figures">
+          <tbody>
+            <tr>
+              <th scope="row">{words.status}</th>
+              <td>{page.status}</td>
+            </tr>
+            <tr>
+              <th scope="row">{words.work}</th>
+              <td>{page.busy ? words.busy : words.free}</td>
+            </tr>
+          </tbody>
+        </table>
       </section>
 
       {session !== undefined && (
         <section class="session-block">
           <h2>{words.session}</h2>
-          <dl>
-            <dt>{words.sessionName}</dt>
-            <dd>{session.name}</dd>
-            <dt>{words.harness}</dt>
-            <dd>{session.harness}</dd>
-            <dt>{words.version}</dt>
-            <dd>{session.version}</dd>
-          </dl>
+          <table class="figures">
+            <tbody>
+              <tr>
+                <th scope="row">{words.sessionName}</th>
+                <td>{session.name}</td>
+              </tr>
+              <tr>
+                <th scope="row">{words.harness}</th>
+                <td>{session.harness}</td>
+              </tr>
+              <tr>
+                <th scope="row">{words.version}</th>
+                <td>{session.version}</td>
+              </tr>
+            </tbody>
+          </table>
           <h3>{words.sessionAttributes}</h3>
           <AttributeTable view={view} attrs={session.attrs} />
         </section>

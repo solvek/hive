@@ -6,6 +6,9 @@
   --fg: #23201a;
   --muted: #6b6456;
   --line: #e2dac6;
+  --head: #f4ecd6;
+  --stripe: #fbf9f3;
+  --mark: #fcefcd;
   --accent: #9a6400;
   --accent-fg: #ffffff;
   --danger: #b3261e;
@@ -21,6 +24,9 @@
     --fg: #f1ecdf;
     --muted: #aaa292;
     --line: #3d3a2f;
+    --head: #302d22;
+    --stripe: #282620;
+    --mark: #3d3318;
     --accent: #f0b43c;
     --accent-fg: #1a1914;
     --danger: #ff8a80;
@@ -35,6 +41,9 @@
   --fg: #f1ecdf;
   --muted: #aaa292;
   --line: #3d3a2f;
+  --head: #302d22;
+  --stripe: #282620;
+  --mark: #3d3318;
   --accent: #f0b43c;
   --accent-fg: #1a1914;
   --danger: #ff8a80;
@@ -211,28 +220,100 @@ main {
   min-width: 0;
 }
 
-/* Tables scroll inside their own box instead of widening the page. */
+/* Tables: a rounded panel with a tinted head and striped rows. A wide one scrolls inside its own
+   box instead of widening the page. */
 main table {
   display: block;
+  width: fit-content;
   max-width: 100%;
   overflow-x: auto;
-  border-collapse: collapse;
+  margin: 0.75rem 0;
+  border-collapse: separate;
+  border-spacing: 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 10px;
 }
 
 main th,
 main td {
-  padding: 0.4rem 0.6rem;
+  padding: 0.45rem 0.85rem;
   text-align: left;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 
+main tbody:last-child tr:last-child > * {
+  border-bottom: 0;
+}
+
 main th {
-  color: var(--muted);
   font-weight: 600;
+}
+
+main thead th {
+  background: var(--head);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* Row colors go on the cells, so the rounded corners cut them too. */
+main tbody tr:nth-child(even) > * {
+  background: var(--stripe);
+}
+
+main tbody tr:hover > * {
+  background: var(--head);
+}
+
+main tbody tr.busy > * {
+  background: var(--mark);
+}
+
+main table > :first-child > tr:first-child > :first-child {
+  border-top-left-radius: 9px;
+}
+
+main table > :first-child > tr:first-child > :last-child {
+  border-top-right-radius: 9px;
+}
+
+main table > :last-child > tr:last-child > :first-child {
+  border-bottom-left-radius: 9px;
+}
+
+main table > :last-child > tr:last-child > :last-child {
+  border-bottom-right-radius: 9px;
+}
+
+/* Figures of a project, a chapter or a page: short tables of one width, numbers to the right. */
+main table.figures {
+  display: table;
+  width: min(28rem, 100%);
+}
+
+main table.figures th,
+main table.figures td {
+  white-space: normal;
+  vertical-align: top;
+}
+
+main table.figures tbody th {
+  font-weight: 400;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+main table.figures td {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+main table.figures .num {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Attribute names and values are free text of any length: they wrap, and line breaks are kept. */
@@ -246,6 +327,49 @@ main table.attributes td {
 main table.attributes td {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The bar of completed pages spans the content. */
+progress {
+  display: block;
+  width: 100%;
+  height: 1.1rem;
+  margin: 0 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--panel);
+  color: var(--accent);
+}
+
+progress::-webkit-progress-bar {
+  background: var(--panel);
+  border-radius: 999px;
+}
+
+progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+/* The controls of a page under its title, in one row where they fit. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin: 0 0 1rem;
+}
+
+.actions form {
+  margin: 0;
 }
 
 .danger {

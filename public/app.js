@@ -1,6 +1,8 @@
 // Hive client script. No libraries.
 // - <select data-cookie="theme|lang">: writes the cookie; a theme applies at once, a language reloads the page.
 // - <form data-confirm="question">: asks before the form is sent.
+// - <select data-submit="saved value">: choosing with the pointer sends its form. With the keyboard,
+//   where arrows change the value on the way, Enter or leaving the field sends and Escape goes back.
 // - <button data-copy="text" data-copied="label">: copies the text, then gets the class "done" and
 //   the label is written into the element after it; where the browser cannot copy, it selects the
 //   value before the button so it can be copied by hand.
@@ -49,9 +51,47 @@
     }, fallback);
   }
 
+  // Selects whose value was last changed from the keyboard.
+  var typed = new WeakSet();
+
+  function sender(node) {
+    return node instanceof win.HTMLSelectElement && node.dataset.submit !== undefined ? node : null;
+  }
+
+  function send(select) {
+    if (select.value === select.dataset.submit) return;
+    select.dataset.submit = select.value;
+    select.form.requestSubmit();
+  }
+
+  doc.addEventListener("keydown", function (event) {
+    var select = sender(event.target);
+    if (select === null || event.key === "Tab" || event.key === "Shift") return;
+    if (event.key === "Escape") {
+      select.value = select.dataset.submit;
+    } else if (event.key === "Enter") {
+      if (select.value === select.dataset.submit) return;
+      event.preventDefault();
+      send(select);
+    } else {
+      typed.add(select);
+    }
+  });
+
+  doc.addEventListener("pointerdown", function (event) {
+    var select = sender(event.target);
+    if (select !== null) typed.delete(select);
+  });
+
+  doc.addEventListener("focusout", function (event) {
+    var select = sender(event.target);
+    if (select !== null) send(select);
+  });
+
   doc.addEventListener("change", function (event) {
     var target = event.target;
     if (!(target instanceof win.HTMLSelectElement)) return;
+    if (sender(target) !== null && !typed.has(target)) send(target);
     var name = target.dataset.cookie;
     if (name === undefined) return;
     writeCookie(name, target.value);

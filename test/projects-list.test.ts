@@ -83,7 +83,8 @@ describe("project list page", () => {
     expect(html).toContain("The Book");
     expect(html).toContain(projectsWords.en.priorityHigh);
     expect(html).toContain(projectsWords.en.paused);
-    expect(html).toContain("<dd>6</dd>");
+    expect(html).toContain('<td class="num">6</td>');
+    expect(html).toMatch(/<\/h2><progress /);
     expect(html).not.toContain("Stranger Project");
     await setPaused(db, owner, "book", false);
   });

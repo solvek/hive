@@ -5,7 +5,7 @@ import { HiveError } from "../../../core/errors.js";
 import type { Counts, Priority, ProjectSummary } from "../../../core/types.js";
 import { listProjects } from "../../../services/read.js";
 import { Layout, NAV_PATHS } from "../../components/layout.js";
-import { ProgressBlock } from "../../components/progress-block.js";
+import { ProgressBar, ProgressBlock } from "../../components/progress-block.js";
 import type { View, WebVariables } from "../../contract.js";
 import { projectsWords } from "../../i18n/projects.js";
 import { LOGIN_PATH } from "../shared.js";
@@ -48,6 +48,7 @@ function ProjectListPage({ view, projects, error }: ProjectListPageProps) {
           <h2>
             <a href={`${NAV_PATHS.projects}/${project.key}`}>{project.name}</a>
           </h2>
+          <ProgressBar view={view} counts={countsOf(project)} />
           <p>
             <code>{project.key}</code> · {words.priority}: {words[PRIORITY_WORD[project.priority]]}
             {project.paused && ` · ${words.paused}`}

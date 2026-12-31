@@ -113,6 +113,19 @@ describe("project page", () => {
     expect(html.match(/class="progress"/g)).toHaveLength(3);
   });
 
+  it("has the controls under the title, the priority applying on choice", async () => {
+    asActor(owner);
+    const html = await (await get("/projects/book")).text();
+    // The title, then the bar of completed pages, then the controls.
+    expect(html).toMatch(/<\/h1><progress [^>]*>[^<]*<\/progress><div class="actions">/);
+    expect(html).toMatch(/<\/h3><progress /);
+    expect(html.indexOf('<div class="actions">')).toBeLessThan(html.indexOf('class="progress"'));
+    expect(html).toContain('<select name="priority" data-submit="2">');
+    expect(html).toContain('<noscript><button type="submit">Set priority of all chapters</button></noscript>');
+    expect(html).not.toContain("Priority saved");
+    expect(await (await get("/projects/book?saved=1")).text()).toContain('<p role="status">Priority saved</p>');
+  });
+
   it("shows the words of the page language", async () => {
     asActor(owner);
     for (const code of LANGS) {
@@ -206,7 +219,7 @@ describe("priority", () => {
     asActor(owner);
     const response = await post("/projects/book/priority", { priority: "0" });
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/projects/book");
+    expect(response.headers.get("location")).toBe("/projects/book?saved=1");
     expect(await chapterPriorities()).toEqual([0, 0]);
   });
 

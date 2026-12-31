@@ -11,7 +11,7 @@ import { listPages } from "../../../services/pages.js";
 import { getProject, listChapters } from "../../../services/read.js";
 import { AttributeTable } from "../../components/attribute-table.js";
 import { Layout, NAV_PATHS } from "../../components/layout.js";
-import { ProgressBlock } from "../../components/progress-block.js";
+import { ProgressBar, ProgressBlock } from "../../components/progress-block.js";
 import type { View, WebVariables } from "../../contract.js";
 import { chapterWords } from "../../i18n/chapter.js";
 import { layoutWords } from "../../i18n/layout.js";
@@ -55,6 +55,7 @@ interface ChapterPageProps extends ChapterData {
   projectKey: string;
   chapterKey: string;
   error?: PriorityError;
+  saved?: boolean; // the priority was just changed
 }
 
 function chapterPath(projectKey: string, chapterKey: string): string {
@@ -96,7 +97,7 @@ async function loadChapter(
 }
 
 function ChapterPage(props: ChapterPageProps) {
-  const { view, projectKey, chapterKey, projectName, name, priority, attrs, counts, pages, offset, error } =
+  const { view, projectKey, chapterKey, projectName, name, priority, attrs, counts, pages, offset, error, saved } =
     props;
   const words = chapterWords[view.lang];
   const path = chapterPath(projectKey, chapterKey);
@@ -116,31 +117,31 @@ function ChapterPage(props: ChapterPageProps) {
         { label: name, href: path },
       ]}
     >
-      <ProgressBlock view={view} counts={counts} />
-
-      <section>
-        <h2>{words.priority}</h2>
-        {error !== undefined && (
-          <p class="error" role="alert">
-            {words[error]}
-          </p>
-        )}
+      <ProgressBar view={view} counts={counts} />
+      <div class="actions">
         <form method="post" action={`${path}/priority`}>
-          <p>
-            <label>
-              {words.priority}{" "}
-              <select name="priority">
-                {PRIORITIES.map((value) => (
-                  <option value={String(value)} selected={value === priority}>
-                    {words[PRIORITY_WORDS[value]]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </p>
-          <button type="submit">{words.savePriority}</button>
+          <label>
+            {words.priority}{" "}
+            <select name="priority" data-submit={String(priority)}>
+              {PRIORITIES.map((value) => (
+                <option value={String(value)} selected={value === priority}>
+                  {words[PRIORITY_WORDS[value]]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <noscript>
+            <button type="submit">{words.savePriority}</button>
+          </noscript>
         </form>
-      </section>
+      </div>
+      {saved && <p role="status">{words.saved}</p>}
+      {error !== undefined && (
+        <p class="error" role="alert">
+          {words[error]}
+        </p>
+      )}
+      <ProgressBlock view={view} counts={counts} />
 
       <section>
         <h2>{words.attributes}</h2>
@@ -206,7 +207,10 @@ export function chapterRoutes(auth: Auth) {
       const offset = OffsetQuery.parse(c.req.query("offset"));
       const data = await loadChapter(c.get("db"), view.actor, projectKey, chapterKey, offset);
       if (data === null) return c.html(<NotFoundPage view={view} title={chapterWords[view.lang].notFound} text={chapterWords[view.lang].missing} />, 404);
-      return c.html(<ChapterPage view={view} projectKey={projectKey} chapterKey={chapterKey} {...data} />);
+      const saved = c.req.query("saved") === "1";
+      return c.html(
+        <ChapterPage view={view} projectKey={projectKey} chapterKey={chapterKey} saved={saved} {...data} />,
+      );
     })
     .post(PRIORITY_PATH, sameOrigin, async (c) => {
       const view = c.get("view");
@@ -239,6 +243,6 @@ export function chapterRoutes(auth: Auth) {
         }
         throw error;
       }
-      return c.redirect(chapterPath(projectKey, chapterKey), 303);
+      return c.redirect(`${chapterPath(projectKey, chapterKey)}?saved=1`, 303);
     });
 }
