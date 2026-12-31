@@ -320,16 +320,34 @@ main tbody tr:target > * {
   background: var(--mark);
 }
 
-/* The batches in work: a table, and below 900px one card per batch with its labels. */
+/* The batches: a table that never scrolls sideways, and below 1000px one card per batch with its
+   labels. Their page is wider than the others. */
+main:has(table.batches) {
+  max-width: 90rem;
+}
+
+main table.batches {
+  display: table;
+  width: 100%;
+}
+
+main table.batches th,
 main table.batches td {
+  white-space: normal;
   vertical-align: top;
 }
 
-main table.batches .session {
-  min-width: 10rem;
-  max-width: 18rem;
-  white-space: normal;
+main table.batches .wrap {
   overflow-wrap: anywhere;
+}
+
+main table.batches .session {
+  min-width: 9rem;
+}
+
+main table.batches .outcome-rejected strong,
+main table.batches .outcome-expired strong {
+  color: var(--danger);
 }
 
 .muted {
@@ -337,9 +355,9 @@ main table.batches .session {
   font-size: 0.85rem;
 }
 
-@media (max-width: 899px) {
+@media (max-width: 999px) {
   main table.batches {
-    width: 100%;
+    display: block;
     border: 0;
     background: none;
   }
@@ -365,7 +383,6 @@ main table.batches .session {
     display: grid;
     grid-template-columns: 8.5rem minmax(0, 1fr);
     gap: 0.75rem;
-    white-space: normal;
     overflow-wrap: anywhere;
   }
 
@@ -379,7 +396,7 @@ main table.batches .session {
   }
 
   main table.batches .session {
-    max-width: none;
+    min-width: 0;
   }
 }
 

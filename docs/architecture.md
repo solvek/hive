@@ -47,7 +47,8 @@ Better Auth owns `user`, `session`, `account`, `verification` and the OAuth tabl
 | `statuses` | project_id, position, name, final (pages in it are finished) |
 | `chapters` | id, project_id, key (unique in project), name, priority (0 low, 1 normal, 2 high), page_count |
 | `pages` | chapter_id, number, status (position), batch_id — primary key (chapter_id, number), indexes (chapter_id, status) and (batch_id) |
-| `batches` | id, chapter_id, user_id, ref, session_name, harness, version, session_attrs (jsonb), claimed_at, expires_at (the last report is an hour before it) |
+| `batches` | id, chapter_id, user_id, ref, session_name, harness, version, session_attrs (jsonb), claimed_at, expires_at (the last report is an hour before it), claimed_statuses (jsonb) |
+| `batch_history` | id (the batch number), project_id, chapter_id, the batch's session and times, pages (ranges as text), statuses_before, statuses_after, ended_at, outcome (`done`, `rejected`, `expired`), reason |
 | `attributes` | project_id, chapter_id (0 = project), page (0 = none), name, value |
 
 Counts are queried with the indexes; add a counter table only if a measured query is slow.
@@ -60,7 +61,9 @@ Counts are queried with the indexes; add a counter table only if a measured quer
 
 **Deadlocks:** a transaction that PostgreSQL ends with `40P01` is run again, three times at most.
 
-**Expiry:** a batch lives 60 minutes from the last `keep`. Expired batches are freed by one indexed statement before claims and reads; no scheduled job. The daily cron call removes expired sessions, tokens and rate limit rows, and clients nobody has consented to within a day.
+**Expiry:** a batch lives 60 minutes from the last `keep`. Expired batches are ended before claims and reads; no scheduled job.
+
+**History:** a batch ends by `release` (completed, or rejected when the agent gives a reason) or by expiry; both write a row of `batch_history` in the same transaction. The latest 100 rows of each project owner are kept, the rest deleted at once. Rows go with their chapter or project. The daily cron call removes expired sessions, tokens and rate limit rows, and clients nobody has consented to within a day.
 
 ## MCP
 Few tools, short descriptions, plain compact text instead of JSON. A test keeps the whole `tools/list` answer under 8,000 characters. The server instructions (`src/mcp/instructions.ts`) tell an agent the work loop and how to write short attributes; a test keeps them under 2,000 characters.
@@ -73,7 +76,7 @@ Few tools, short descriptions, plain compact text instead of JSON. A test keeps 
 | `set` | ref, attrs?, status?, or items | attributes and status of entities; up to 1000 changes in one all-or-nothing call |
 | `claim` | ref?, size or range, status?, min_priority?, session? | takes the next batch, returns its reference; no ref: any project of the user |
 | `keep` | batches | heartbeat |
-| `release` | batch, updates? | frees pages, optionally setting status and attributes per range |
+| `release` | batch, updates?, reason? | frees pages, optionally setting status and attributes per range; a reason marks the batch rejected |
 
 `attrs` is omitted (none), a list of names, `"*"` (all with values) or `"?"` (names only).
 

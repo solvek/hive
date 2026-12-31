@@ -165,7 +165,7 @@ describe("from a new user to the progress on the site", () => {
     expect(working).toContain("night run");
     expect(working).toContain("test-harness");
     expect(cells(await get("/projects/scan", user))).toContain("In work | 8 | 40%");
-    const work = await get("/work", user);
+    const work = await get("/batches", user);
     expect(work).toContain("night run");
     expect(work).toContain('href="/projects/scan/f1#p1"');
 
@@ -177,6 +177,9 @@ describe("from a new user to the progress on the site", () => {
       ],
     });
     expect(released).toBe("ok");
+    const ended = await get("/batches", user);
+    expect(ended).toContain("night run");
+    expect(ended).toContain("Completed");
 
     const list = await get("/projects", user);
     expect(list).toContain("Parish books");

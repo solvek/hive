@@ -7,8 +7,8 @@ export const INSTRUCTIONS = `Hive shares work between agents: project > chapter 
 Work:
 1. claim gets your next batch, highest priority first; no ref = any of your projects. Pass status (your stage) to get only such pages. Final ones are never given unasked. Claim what you can finish, with a short session.name.
 2. Read the notes first: list {ref:"proj", attrs} for project and chapters, pages {ref, attrs} for pages.
-3. keep your batches within 60 minutes, or they are freed. Claim expired pages again.
-4. release with status and notes per range, also when you stop early. Set a status only for pages that reached it.
+3. keep your batches within 60 minutes, or they are freed.
+4. release with status and notes per range. If you stop early or fail, give a reason. Set a status only for pages that reached it.
 
 Set up and fix in few calls:
 - define takes all chapters at once; it also sets names, priority and final statuses, and resizes or deletes untouched chapters.

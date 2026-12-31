@@ -114,20 +114,21 @@ const releaseInput = z.object({
   )
     .optional()
     .describe("status and attributes to set for ranges of the batch before it is freed"),
+  reason: z.string().optional().describe("why the work is given back unfinished; the owner sees it"),
 });
 
 export const releaseTool: ToolDef<typeof releaseInput.shape> = {
   name: "release",
   description: "Frees the pages of a batch, optionally setting their status and attributes per range.",
   input: releaseInput,
-  run: async ({ batch, updates }, { db, actor }) => {
+  run: async ({ batch, updates, reason }, { db, actor }) => {
     const changes: ReleaseUpdate[] | undefined = updates?.map((update) => {
       const change: ReleaseUpdate = { ranges: rangesOf(update.range) };
       if (update.status !== undefined) change.status = update.status;
       if (update.attrs !== undefined) change.attrs = update.attrs;
       return change;
     });
-    const { ignored } = await releaseBatch(db, actor, batch, changes);
+    const { ignored } = await releaseBatch(db, actor, batch, changes, reason);
     return ignored.length === 0 ? "ok" : `ok, ignored ${formatRanges(ignored)}`;
   },
 };

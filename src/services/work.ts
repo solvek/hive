@@ -6,10 +6,13 @@ import { formatRef, parseRef } from "../core/refs.js";
 import type { Actor, Ref } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
+import { closeBatches } from "./history.js";
 import { ChangesSchema, writeAttrs } from "./attrs.js";
 import {
   findChapter,
+  hasNoNul,
   multirange,
+  NO_NUL_MESSAGE,
   PageSchema,
   parseOrInvalid,
   PrioritySchema,
@@ -26,6 +29,7 @@ import type {
 } from "./contract.js";
 
 const DEFAULT_SIZE = 10;
+const MAX_REASON = 500;
 /** The index on batches.ref cannot hold much more, so a very fragmented claim takes fewer pages. */
 const MAX_REF = 2000;
 
@@ -43,6 +47,13 @@ const ClaimSchema = z.object({
   session: SessionSchema,
 });
 
+/** Why a batch is given back unfinished; empty when it is done. */
+const ReasonSchema = z
+  .string()
+  .trim()
+  .max(MAX_REASON)
+  .refine(hasNoNul, NO_NUL_MESSAGE);
+
 const UpdatesSchema = z.array(
   z.object({
     ranges: RangesSchema.min(1),
@@ -52,11 +63,17 @@ const UpdatesSchema = z.array(
 );
 
 export const expireBatches: ExpireBatches = async (db) => {
-  // Rows locked by another transaction are left for the next call, so that two calls cannot deadlock.
-  await db.query(
-    `delete from batches where id in
-       (select id from batches where expires_at < now() for update skip locked)`,
+  const [due] = await db.query<{ any: boolean }>(
+    'select exists (select 1 from batches where expires_at < now()) as "any"',
   );
+  if (due?.any !== true) return;
+  await db.tx(async (tx) => {
+    // Rows locked by another transaction are left for the next call, so that two calls cannot deadlock.
+    const rows = await tx.query<{ id: number }>(
+      "select id from batches where expires_at < now() for update skip locked",
+    );
+    await closeBatches(tx, rows.map((row) => row.id), "expired");
+  });
 };
 
 interface ChapterRow {
@@ -226,7 +243,21 @@ async function claimChapter(
   }
   // The number tells this claim from an earlier or later one of the same pages.
   const ref = `${formatRef({ project: chapter.project, chapter: chapter.key, ranges })}#${String(batch.id)}`;
-  await db.query("update batches set ref = $1 where id = $2", [ref, batch.id]);
+  // With the ref, what the pages were when taken, to show what became of them.
+  await db.query(
+    `update batches b set ref = $1, claimed_statuses = (
+       select jsonb_agg(jsonb_build_object('name', x.name, 'pages', x.pages) order by x.position)
+       from (
+         select s.name, s.position, count(*)::int as pages
+         from pages p
+         join chapters c on c.id = p.chapter_id
+         join statuses s on s.project_id = c.project_id and s.position = p.status
+         where p.batch_id = b.id
+         group by s.name, s.position
+       ) x
+     ) where b.id = $2`,
+    [ref, batch.id],
+  );
   const claimed: Claimed = { batch: ref, ranges, expiresAt: batch.expires_at };
   if (chosen !== undefined) claimed.status = chosen.name;
   return claimed;
@@ -337,8 +368,9 @@ function notHeld(ranges: readonly Range[], held: readonly number[]): Range[] {
   return mergeRanges(gaps);
 }
 
-export const release: Release = async (db, actor, batch, updates = []) => {
+export const release: Release = async (db, actor, batch, updates = [], reason) => {
   const data = parseOrInvalid(UpdatesSchema, updates, "Updates");
+  const why = parseOrInvalid(ReasonSchema, reason ?? "", "Reason");
   await expireBatches(db);
   const ignored = await db.tx(async (tx) => {
     const held = await findBatch(tx, actor, batch);
@@ -358,8 +390,7 @@ export const release: Release = async (db, actor, batch, updates = []) => {
         await writeAttrs(tx, { projectId: held.projectId, chapterId: held.chapterId, pages }, update.attrs);
       }
     }
-    // on delete set null frees the pages
-    await tx.query("delete from batches where id = $1", [held.id]);
+    await closeBatches(tx, [held.id], why === "" ? "done" : "rejected", why === "" ? undefined : why);
     return mergeRanges(left);
   });
   return { ignored };

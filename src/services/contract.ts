@@ -103,21 +103,42 @@ export interface ReleaseUpdate {
 export interface Released {
   ignored: Range[];
 }
-export type Release = (db: Db, actor: Actor, batch: string, updates?: ReleaseUpdate[]) => Promise<Released>;
+/** reason: why the work is given back unfinished; without one the batch is done. */
+export type Release = (
+  db: Db,
+  actor: Actor,
+  batch: string,
+  updates?: ReleaseUpdate[],
+  reason?: string,
+) => Promise<Released>;
 export type ExpireBatches = (db: Db) => Promise<void>;
 
-export interface BatchOverview {
+/** What is known of a batch, whether it is out or has ended. */
+export interface BatchInfo {
   ref: string;
   number: number; // of the claim, as at the end of the ref
   project: { key: string; name: string; paused: boolean };
   chapter: { key: string; name: string; priority: Priority };
-  ranges: Range[]; // the pages it holds now
-  statuses: { name: string; pages: number }[]; // of those pages, in the project's order
+  ranges: Range[];
   session: SessionInfo;
   claimedBy?: string; // email, when someone other than the project's owner took it
   claimedAt: Date;
   keptAt: Date; // the last claim or keep
+}
+/** How many of the pages were in each status, in the project's order. */
+export type StatusPages = { name: string; pages: number }[];
+export interface BatchOverview extends BatchInfo {
+  statuses: StatusPages;
   expiresAt: Date;
+}
+export interface EndedBatch extends BatchInfo {
+  before?: StatusPages; // when taken; unknown for batches older than the record of it
+  after: StatusPages;
+  endedAt: Date;
+  outcome: "done" | "rejected" | "expired";
+  reason?: string; // of a rejected one
 }
 /** The batches out in the projects of ownerId (the actor by default; only an admin may pass another). */
 export type ListBatches = (db: Db, actor: Actor, options?: { ownerId?: string }) => Promise<BatchOverview[]>;
+/** The batches that ended there, the latest first: at most 100 are kept for an owner. */
+export type ListEndedBatches = (db: Db, actor: Actor, options?: { ownerId?: string }) => Promise<EndedBatch[]>;

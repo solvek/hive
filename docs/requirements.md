@@ -73,7 +73,7 @@ Optimized both for agents and for the web interface:
 ## Monitoring
 **Project list:** code and name, priority, overall progress (total pages; pages in work and %; pages in each status and %; a progress bar of completed pages with %). A click opens the project.
 
-**In work:** a list of the batches in work beside the projects: pages, chapter and project (all clickable), the session working on each, stage, priority, when it was taken, its last report and when it runs out.
+**Batches:** a section beside the projects with two lists. In work: pages, chapter and project (all clickable), the session working on each, stage, priority, when it was taken, its last report and when it runs out. Recent: the latest 100 ended batches of the user with the same data and what became of each: completed, rejected with the agent's reason, or expired. Older records are deleted.
 
 **Project:** overall progress; chapters with their progress; attribute table (long values collapse and expand, URLs are clickable); delete; pause (no new batches, current ones are finished); change the priority of all chapters at once. A click on a chapter opens it.
 

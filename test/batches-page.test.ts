@@ -8,9 +8,9 @@ import { claim } from "../src/services/work.js";
 import type { View, WebVariables } from "../src/web/contract.js";
 import type { Lang } from "../src/web/i18n/dictionary.js";
 import { LANGS } from "../src/web/i18n/lang.js";
-import { workWords } from "../src/web/i18n/work.js";
-import { workRoutes } from "../src/web/pages/work/list.js";
-import { fromNow } from "../src/web/pages/work/time.js";
+import { batchWords } from "../src/web/i18n/batches.js";
+import { batchRoutes } from "../src/web/pages/batches/list.js";
+import { fromNow } from "../src/web/pages/batches/time.js";
 import { type TestDb, testDb } from "./helpers/db.js";
 import { cells } from "./helpers/html.js";
 import { addUser } from "./helpers/user.js";
@@ -30,7 +30,7 @@ let app: Hono<{ Variables: WebVariables }>;
 let lang: Lang = "en";
 
 beforeAll(async () => {
-  db = await testDb("work_page");
+  db = await testDb("batches_page");
   await addUser(db, "owner");
   await addUser(db, "stranger");
   await addUser(db, "root", true);
@@ -67,7 +67,7 @@ beforeAll(async () => {
     c.set("db", db);
     await next();
   });
-  app.route("/", workRoutes());
+  app.route("/", batchRoutes());
 });
 
 afterAll(async () => {
@@ -106,9 +106,9 @@ describe("the batches in work", () => {
   });
 });
 
-describe("the page of work", () => {
+describe("the page of batches", () => {
   it("links the project, the chapter and the pages, and shows who holds them", async () => {
-    const html = await (await get("/work", "owner")).text();
+    const html = await (await get("/batches", "owner")).text();
     expect(html).toContain('href="/projects/book"');
     expect(html).toContain('href="/projects/book/ch1"');
     expect(html).toContain('href="/projects/book/ch1?offset=400#p401"');
@@ -116,17 +116,19 @@ describe("the page of work", () => {
     expect(html).toContain("night &lt;run&gt;");
     expect(html).toContain('href="https://example.org/chat/1"');
     expect(html).toContain("claude-code 2.1 · #");
-    expect(html).toContain("<div>new: 3</div><div>read: 1</div>");
+    expect(html).toContain("new: 3, read: 1");
     expect(html).toContain("High");
     expect(html).not.toContain("Not yours");
-    expect(cells(html)).toHaveLength(2);
+    // A head and one batch in work; nothing has ended with this owner's knowledge but the one that ran out.
+    expect(cells(html)).toHaveLength(4);
+    expect(html).toContain("Expired");
   });
 
   it("has its words in every language", async () => {
     for (const code of LANGS) {
       lang = code;
-      const html = await (await get("/work", "owner")).text();
-      for (const word of [workWords[code].title, workWords[code].session, workWords[code].signal]) {
+      const html = await (await get("/batches", "owner")).text();
+      for (const word of [batchWords[code].title, batchWords[code].active, batchWords[code].recent, batchWords[code].session]) {
         expect(html).toContain(word);
       }
     }
@@ -135,11 +137,12 @@ describe("the page of work", () => {
 
   it("says when nothing is in work, refuses another owner and a signed-out visitor", async () => {
     await addUser(db, "idle");
-    expect(await (await get("/work", "idle")).text()).toContain("Nothing is in work right now.");
-    expect((await get("/work?owner=stranger", "owner")).status).toBe(403);
-    expect((await get("/work?owner=", "owner")).status).toBe(400);
-    const signedOut = await get("/work");
+    expect(await (await get("/batches", "idle")).text()).toContain("Nothing is in work right now.");
+    expect((await get("/batches?owner=stranger", "owner")).status).toBe(403);
+    expect((await get("/batches?owner=", "owner")).status).toBe(400);
+    const signedOut = await get("/batches");
     expect(signedOut.headers.get("location")).toBe("/login");
+    expect((await get("/work", "owner")).headers.get("location")).toBe("/batches");
   });
 });
 

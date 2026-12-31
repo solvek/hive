@@ -1,16 +1,30 @@
-/** The batches that are out now: which pages, of what, and who holds them. */
+/** The batches of an owner's projects: those out now and those that ended. */
+import { z } from "zod";
 import { HiveError } from "../core/errors.js";
-import { mergeRanges, type Range } from "../core/ranges.js";
-import type { ListBatches } from "./contract.js";
-import { sessionOf, type SessionRow } from "./session.js";
+import { parseRanges } from "../core/ranges.js";
+import type { Actor } from "../core/types.js";
+import type { Db } from "../db/contract.js";
 import { toPriority } from "./common.js";
+import type { BatchInfo, BatchOverview, EndedBatch, ListBatches, ListEndedBatches } from "./contract.js";
+import { heldPagesOf, HISTORY_LIMIT, type Outcome } from "./history.js";
+import { sessionOf, type SessionRow } from "./session.js";
 import { expireBatches } from "./work.js";
 
-interface BatchRow extends SessionRow {
+const StatusesSchema = z.array(z.object({ name: z.string(), pages: z.number() }));
+
+/** The columns both lists read. The table that holds the batch is t. */
+const INFO_COLUMNS = `t.id, t.ref, p.key as project, p.name as project_name, p.paused,
+  c.key as chapter, c.name as chapter_name, c.priority,
+  t.session_name, t.harness, t.version, t.session_attrs, t.claimed_at,
+  case when t.user_id <> p.owner_id then u.email end as claimed_by`;
+const INFO_JOINS = `join chapters c on c.id = t.chapter_id
+  join projects p on p.id = c.project_id
+  left join "user" u on u.id = t.user_id`;
+
+interface InfoRow extends SessionRow {
   id: number;
   ref: string;
   project: string;
-  project_id: number;
   project_name: string;
   paused: boolean;
   chapter: string;
@@ -19,77 +33,80 @@ interface BatchRow extends SessionRow {
   claimed_by: string | null;
   claimed_at: Date;
   kept_at: Date;
-  expires_at: Date;
 }
 
-/** Consecutive pages of one batch in one status. */
-interface RunRow {
-  batch_id: number;
-  status: string;
-  position: number;
-  from: number;
-  to: number;
+interface EndedRow extends InfoRow {
+  pages: string;
+  statuses_before: unknown;
+  statuses_after: unknown;
+  ended_at: Date;
+  outcome: Outcome;
+  reason: string | null;
 }
 
-export const listBatches: ListBatches = async (db, actor, options = {}) => {
-  const ownerId = options.ownerId ?? actor.userId;
+/** Whose batches are read; expired ones are ended first. */
+async function ownerOf(db: Db, actor: Actor, ownerId = actor.userId): Promise<string> {
   if (ownerId !== actor.userId && !actor.isAdmin) {
     throw new HiveError("forbidden", "Only an admin may list the work of another user");
   }
   await expireBatches(db);
-  const batches = await db.query<BatchRow>(
-    `select b.id, b.ref, p.key as project, p.id as project_id, p.name as project_name, p.paused,
-       c.key as chapter, c.name as chapter_name, c.priority,
-       b.session_name, b.harness, b.version, b.session_attrs,
-       case when b.user_id <> p.owner_id then u.email end as claimed_by,
-       b.claimed_at, b.expires_at - interval '60 minutes' as kept_at, b.expires_at
-     from batches b
-     join chapters c on c.id = b.chapter_id
-     join projects p on p.id = c.project_id
-     left join "user" u on u.id = b.user_id
-     where p.owner_id = $1`,
+  return ownerId;
+}
+
+function infoOf(row: InfoRow): Omit<BatchInfo, "ranges"> {
+  return {
+    ref: row.ref,
+    number: row.id,
+    project: { key: row.project, name: row.project_name, paused: row.paused },
+    chapter: { key: row.chapter, name: row.chapter_name, priority: toPriority(row.priority) },
+    session: sessionOf(row),
+    ...(row.claimed_by === null ? {} : { claimedBy: row.claimed_by }),
+    claimedAt: row.claimed_at,
+    keptAt: row.kept_at,
+  };
+}
+
+/** By project and chapter, then the pages. */
+function byPlace(a: BatchOverview, b: BatchOverview): number {
+  const left = `${a.project.key} ${a.chapter.key}`;
+  const right = `${b.project.key} ${b.chapter.key}`;
+  if (left !== right) return left < right ? -1 : 1;
+  return (a.ranges[0]?.from ?? 0) - (b.ranges[0]?.from ?? 0);
+}
+
+export const listBatches: ListBatches = async (db, actor, options = {}) => {
+  const ownerId = await ownerOf(db, actor, options.ownerId);
+  const rows = await db.query<InfoRow & { expires_at: Date }>(
+    `select ${INFO_COLUMNS}, t.expires_at - interval '60 minutes' as kept_at, t.expires_at
+     from batches t ${INFO_JOINS} where p.owner_id = $1`,
     [ownerId],
   );
-  const runs = await db.query<RunRow>(
-    `select batch_id, s.name as status, s.position, min(number) as "from", max(number) as "to"
-     from (
-       select pg.batch_id, c.project_id, pg.number, pg.status,
-         pg.number - row_number() over (partition by pg.batch_id, pg.status order by pg.number) as run
-       from pages pg join chapters c on c.id = pg.chapter_id
-       where pg.batch_id = any($1::bigint[])
-     ) x
-     join statuses s on s.project_id = x.project_id and s.position = x.status
-     group by batch_id, s.name, s.position, run
-     order by s.position, "from"`,
-    [batches.map((batch) => batch.id)],
-  );
+  const held = await heldPagesOf(db, rows.map((row) => row.id));
+  return rows
+    .map((row) => ({
+      ...infoOf(row),
+      ranges: held.get(row.id)?.ranges ?? [],
+      statuses: held.get(row.id)?.statuses ?? [],
+      expiresAt: row.expires_at,
+    }))
+    .sort(byPlace);
+};
 
-  const overviews = batches.map((batch) => {
-    const ranges: Range[] = [];
-    const statuses = new Map<string, number>();
-    for (const run of runs) {
-      if (run.batch_id !== batch.id) continue;
-      ranges.push({ from: run.from, to: run.to });
-      statuses.set(run.status, (statuses.get(run.status) ?? 0) + run.to - run.from + 1);
-    }
-    return {
-      ref: batch.ref,
-      number: batch.id,
-      project: { key: batch.project, name: batch.project_name, paused: batch.paused },
-      chapter: { key: batch.chapter, name: batch.chapter_name, priority: toPriority(batch.priority) },
-      ranges: mergeRanges(ranges),
-      statuses: [...statuses].map(([name, pages]) => ({ name, pages })),
-      session: sessionOf(batch),
-      ...(batch.claimed_by === null ? {} : { claimedBy: batch.claimed_by }),
-      claimedAt: batch.claimed_at,
-      keptAt: batch.kept_at,
-      expiresAt: batch.expires_at,
-    };
-  });
-  // By project and chapter, then the pages.
-  const place = (item: (typeof overviews)[number]) => `${item.project.key} ${item.chapter.key}`;
-  return overviews.sort(
-    (a, b) =>
-      (place(a) < place(b) ? -1 : place(a) > place(b) ? 1 : 0) || (a.ranges[0]?.from ?? 0) - (b.ranges[0]?.from ?? 0),
+export const listEndedBatches: ListEndedBatches = async (db, actor, options = {}) => {
+  const ownerId = await ownerOf(db, actor, options.ownerId);
+  const rows = await db.query<EndedRow>(
+    `select ${INFO_COLUMNS}, t.kept_at, t.pages, t.statuses_before, t.statuses_after, t.ended_at, t.outcome, t.reason
+     from batch_history t ${INFO_JOINS} where p.owner_id = $1
+     order by t.ended_at desc, t.id desc limit $2`,
+    [ownerId, HISTORY_LIMIT],
   );
+  return rows.map((row): EndedBatch => ({
+    ...infoOf(row),
+    ranges: parseRanges(row.pages),
+    ...(row.statuses_before === null ? {} : { before: StatusesSchema.parse(row.statuses_before) }),
+    after: StatusesSchema.parse(row.statuses_after),
+    endedAt: row.ended_at,
+    outcome: row.outcome,
+    ...(row.reason === null ? {} : { reason: row.reason }),
+  }));
 };
