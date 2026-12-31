@@ -163,6 +163,23 @@ describe("app", () => {
     expect(response.status).toBe(403);
   });
 
+  it.each(["/login", "/projects", "/fail/forbidden", "/no/such/page", "/api/cron/keepalive", "/mcp"])(
+    "sends the security headers with the answer of %s",
+    async (path) => {
+      const response = await app.request(`${APP_URL}${path}`, { method: "POST" });
+      expect(response.headers.get("x-frame-options")).toBe("DENY");
+      expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("referrer-policy")).toBe("same-origin");
+    },
+  );
+
+  it("tells the browser to keep no page, so a new password is not shown from a cache", async () => {
+    const response = await app.request(`${APP_URL}/login`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("shows the not-found page for an unknown path", async () => {
     const response = await app.request(`${APP_URL}/no/such/page`);
     expect(response.status).toBe(404);

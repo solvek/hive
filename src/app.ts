@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { getCookie } from "hono/cookie";
+import { secureHeaders } from "hono/secure-headers";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { getActor } from "./auth/actor.js";
@@ -69,6 +70,23 @@ export function isCronAuthorized(header: string | undefined, secret: string): bo
 /** The whole site: the MCP endpoint, Better Auth and the pages, with the cron route. */
 export function createApp({ db, auth, cronSecret }: AppOptions): Hono<{ Variables: WebVariables }> {
   const app = new Hono<{ Variables: WebVariables }>();
+
+  // First, so that every answer has the headers: pages, errors, /mcp and Better Auth alike.
+  app.use(
+    "*",
+    secureHeaders({
+      xFrameOptions: "DENY",
+      contentSecurityPolicy: { frameAncestors: ["'none'"] },
+      xContentTypeOptions: true,
+      referrerPolicy: "same-origin",
+    }),
+  );
+  // The pages show what is current (the admin page shows new passwords), so no cache keeps them.
+  // Static files come from public/ before this app (the CDN on Vercel), so their caching is unchanged.
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("Cache-Control", "no-store");
+  });
 
   // Before the view middleware: these need no session, and /mcp must never pass without its token check.
   app.all("/mcp", mcpBodyLimit, (c) => mcpEndpoint(auth, db)(c.req.raw));
