@@ -1,0 +1,9 @@
+// Local development and tests only. The deploy config is generated from .env (docs/architecture.md).
+{
+  "name": "hive",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "public" },
+  "send_metrics": false
+}
