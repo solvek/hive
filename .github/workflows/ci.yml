@@ -7,6 +7,17 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hive
+          POSTGRES_PASSWORD: hive
+          POSTGRES_DB: hive
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U hive" --health-interval 2s --health-retries 20
+    env:
+      DATABASE_URL: postgres://hive:hive@localhost:5432/hive
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

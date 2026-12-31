@@ -1,45 +1,59 @@
 # Implementation plan
 
-One session = one thread of the Claude project. The coordinator starts them; see [claude-project.md](claude-project.md).
+33 tasks, one thread each: 25 on Haiku 5.5, 7 on Sonnet 5.6, 1 on Opus 5.6. The coordinator starts them; see [claude-project.md](claude-project.md).
+
+## How the cheap model is kept safe
+- The hard parts are fixed in advance: types and signatures (`src/**/contract.ts`), the schema (`migrations/0001_hive.sql`), the claim statements (`tasks/claim.sql`).
+- The first task of a new kind (auth, page, MCP tool) goes to a stronger model, which leaves a short recipe in `docs/recipes/`; Haiku copies it.
+- A card names the files to read and to create, and the tests to write. Tasks do not share files.
+- Stronger models check the result: T14 after the services, T31 end to end, T33 review.
 
 ## Order
-```
-S1 ─┬─► S5 ─┐
-S2 ─┼─► S3 ─┴─► S6 ─┐
-    └─► S4 ─────────┴─► S7 ─► S8
-```
-| Wave | Sessions (parallel inside a wave) | Starts when |
-| --- | --- | --- |
-| 1 | S1, S2 | at once |
-| 2 | S3, S4 | S1 and S2 are done |
-| 2 | S5 | S1 is done |
-| 3 | S6 | S3 and S5 are done |
-| 4 | S7 | S4 and S6 are done |
-| 5 | S8 | S7 is done |
+A task starts when everything in "Needs" is done. "Wave" is the earliest step it can run in. At most 4 threads at a time.
 
-## Sessions
-| # | Session | Model | Effort | Needs | Owns |
-| --- | --- | --- | --- | --- | --- |
-| S1 | Domain and database | Opus 5.6 | medium | — | `src/core`, `src/db`, `src/services`, `migrations`, their tests |
-| S2 | Web shell | Sonnet 5.6 | medium | — | `src/web/{layout,components,i18n,styles}`, `public` |
-| S3 | Accounts | Opus 5.6 | medium | S1, S2 | `src/auth` (not `oauth`), `src/web/pages/account` |
-| S4 | Monitoring pages | Sonnet 5.6 | medium | S1, S2 | `src/web/pages/projects` |
-| S5 | MCP tools | Sonnet 5.6 | medium | S1 | `src/mcp` |
-| S6 | MCP authorization | Opus 5.6 | medium | S3, S5 | `src/auth/oauth`, wiring in `src/index.ts` |
-| S7 | Integration and deploy | Sonnet 5.6 | medium | S4, S6 | end-to-end tests, `scripts`, container, README |
-| S8 | Review and fixes | Sonnet 5.6 (+ `reviewer` agent: Opus, high) | medium | S7 | everything |
+| Task | What | Model | Needs | Wave |
+| --- | --- | --- | --- | --- |
+| [T01](tasks/T01.md) | Database client, migrations, test database | Haiku 5.5 | — | 1 |
+| [T02](tasks/T02.md) | Better Auth configuration and tables | Sonnet 5.6 | T01 | 2 |
+| [T03](tasks/T03.md) | Keys and references | Haiku 5.5 | — | 1 |
+| [T04](tasks/T04.md) | Progress numbers | Haiku 5.5 | — | 1 |
+| [T05](tasks/T05.md) | Password generator | Haiku 5.5 | — | 1 |
+| [T06](tasks/T06.md) | Choosing the interface language | Haiku 5.5 | — | 1 |
+| [T07](tasks/T07.md) | Creating a project | Haiku 5.5 | T01, T02, T03 | 3 |
+| [T08](tasks/T08.md) | Changing a project | Haiku 5.5 | T07 | 4 |
+| [T09](tasks/T09.md) | Reading projects and chapters | Haiku 5.5 | T04, T07 | 4 |
+| [T10](tasks/T10.md) | Delete, pause, priority | Haiku 5.5 | T07 | 4 |
+| [T11](tasks/T11.md) | Attributes | Haiku 5.5 | T07 | 4 |
+| [T12](tasks/T12.md) | Listing pages, setting status | Haiku 5.5 | T07 | 4 |
+| [T13](tasks/T13.md) | Claim, keep, release | Sonnet 5.6 | T07 | 4 |
+| [T14](tasks/T14.md) | Checkpoint: services | Sonnet 5.6 | T08, T09, T10, T11, T12, T13 | 5 |
+| [T15](tasks/T15.md) | Layout, themes, client script | Haiku 5.5 | T06 | 2 |
+| [T16](tasks/T16.md) | ProgressBlock | Haiku 5.5 | T04, T15 | 3 |
+| [T17](tasks/T17.md) | AttributeTable and ConfirmButton | Haiku 5.5 | T15 | 3 |
+| [T18](tasks/T18.md) | Sign in, sign out, change password | Sonnet 5.6 | T02, T15 | 3 |
+| [T19](tasks/T19.md) | User administration | Haiku 5.5 | T05, T09, T17, T18 | 5 |
+| [T20](tasks/T20.md) | Project list page | Haiku 5.5 | T09, T16, T17 | 5 |
+| [T21](tasks/T21.md) | Project page | Haiku 5.5 | T09, T10, T16, T17 | 5 |
+| [T22](tasks/T22.md) | Chapter page | Haiku 5.5 | T09, T10, T12, T16, T17 | 5 |
+| [T23](tasks/T23.md) | Page details | Haiku 5.5 | T12, T17 | 5 |
+| [T24](tasks/T24.md) | MCP endpoint, compact format, `list` | Sonnet 5.6 | T09 | 5 |
+| [T25](tasks/T25.md) | MCP tool `pages` | Haiku 5.5 | T12, T24 | 6 |
+| [T26](tasks/T26.md) | MCP tool `define` | Haiku 5.5 | T08, T24 | 6 |
+| [T27](tasks/T27.md) | MCP tool `set` | Haiku 5.5 | T11, T12, T24 | 6 |
+| [T28](tasks/T28.md) | MCP tools `claim`, `keep`, `release` | Haiku 5.5 | T13, T24 | 6 |
+| [T29](tasks/T29.md) | MCP authorization | Opus 5.6 | T18, T24 | 6 |
+| [T30](tasks/T30.md) | Application wiring | Haiku 5.5 | T19, T20, T21, T22, T23, T29 | 7 |
+| [T31](tasks/T31.md) | End-to-end scenario | Sonnet 5.6 | T25, T26, T27, T28, T30 | 8 |
+| [T32](tasks/T32.md) | Release workflow and deploy instructions | Haiku 5.5 | T31 | 9 |
+| [T33](tasks/T33.md) | Security and code review | Sonnet 5.6 | T14, T32 | 10 |
 
-## Done when
-Every session: its tests are written, `pnpm check` passes, the work is pushed to `main`, the report is at most 5 lines.
-
-- **S1** — migrations of the data model; key, reference and range parsing; services for every query and work operation of the requirements, with ownership checks; tests that two claims never overlap, that expiry frees pages and that `chapter_counts` stays correct. Push the service interfaces first: S5 and later build on them.
-- **S2** — layout, navigation, `ProgressBlock`, `AttributeTable` (collapsing values, safe links), confirmation dialog, `en`/`uk`/`pl`, light and dark themes, phone to desktop, shown on a demo page with fictional data.
-- **S3** — sign in and out, change password, superadmin: add, list, delete, reset, open a user's projects; first superadmin from a script.
-- **S4** — project list, project, chapter and page views with every action of the requirements; pages of large chapters are paginated.
-- **S5** — the tools of the architecture at `/mcp` with a temporary static token in tests only; compact answers; the `tools/list` size test; tested with 2025-11-25 and 2026-07-28 requests.
-- **S6** — OAuth with the site's sign-in and consent; `/mcp` only with a token; tools act as that user; grants revoked with password changes and deletion.
-- **S7** — end-to-end scenario (add user, connect, create project, claim, keep, release, watch); deploy script from `.env`; `docker compose` checked; how to deploy and connect an agent in the README.
-- **S8** — run the `reviewer` agent, fix its findings with tests, update the documents.
+## Escalation
+A Haiku task that fails twice, or reports that the card is wrong, is started again on Sonnet 5.6 with the report. If Sonnet fails, ask the owner.
 
 ## Needs the owner
-Before the deploy step of S7: a Cloudflare account, the domain's zone in it, an API token, and a filled `.env`. The deploy runs on the owner's computer. After the first deploy: check the CPU time of sign-in (see the architecture).
+Before the first release (T32):
+- a Vercel account (Hobby) and a project;
+- a free Supabase project (region Frankfurt) and its two pooler connection strings;
+- the domain name and one DNS record where its DNS is;
+- the values of `.env.example` set in Vercel, and the deploy secrets in GitHub;
+- a yes or no to releasing by tag (see the architecture).

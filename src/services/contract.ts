@@ -1,0 +1,76 @@
+/**
+ * Signatures of every use case. Implement each as `export const name: Type = async (...) => ...`.
+ *
+ * Rules for all of them:
+ * - a project the actor does not own is "not_found", unless the actor is admin;
+ * - expired batches are deleted before reading or claiming pages (expireBatches);
+ * - SQL takes values only as parameters.
+ */
+import type { Db } from "../db/contract.js";
+import type {
+  Actor, Attrs, AttrQuery, ChapterSummary, Page, Priority, ProjectSummary, Ref, SessionInfo,
+} from "../core/types.js";
+import type { Range } from "../core/ranges.js";
+
+export interface ReadOptions {
+  counts?: boolean;
+  attrs?: AttrQuery;
+}
+
+export interface ProjectDefinition {
+  project: string;
+  name?: string; // required when the project is new
+  statuses?: string[]; // required when new; cannot change once pages exist
+  paused?: boolean;
+  priority?: Priority; // sets all chapters
+  chapters?: { key: string; name?: string; pages?: number; priority?: Priority }[]; // pages required when new, then fixed
+}
+
+export type DefineProject = (db: Db, actor: Actor, input: ProjectDefinition) => Promise<void>;
+/** ownerId defaults to the actor; only an admin may pass another one. */
+export type ListProjects = (db: Db, actor: Actor, options: ReadOptions & { ownerId?: string }) => Promise<ProjectSummary[]>;
+export type GetProject = (db: Db, actor: Actor, project: string, options: ReadOptions) => Promise<ProjectSummary>;
+export type ListChapters = (db: Db, actor: Actor, project: string, options: ReadOptions) => Promise<ChapterSummary[]>;
+export type DeleteProject = (db: Db, actor: Actor, project: string) => Promise<void>;
+export type SetPaused = (db: Db, actor: Actor, project: string, paused: boolean) => Promise<void>;
+/** chapter omitted: all chapters of the project. */
+export type SetPriority = (db: Db, actor: Actor, project: string, priority: Priority, chapter?: string) => Promise<void>;
+
+export interface PageQuery {
+  ref: Ref; // chapter or ranges; a project ref means all its chapters
+  status?: string;
+  minPriority?: Priority;
+  attrs?: AttrQuery;
+  limit?: number; // default 500, at most 5000
+  offset?: number;
+}
+export type ListPages = (db: Db, actor: Actor, query: PageQuery) => Promise<Page[]>;
+
+export type GetAttrs = (db: Db, actor: Actor, ref: Ref, query: AttrQuery) => Promise<Attrs>;
+/** null removes the attribute. A ref with ranges writes to every page of them. */
+export type SetAttrs = (db: Db, actor: Actor, ref: Ref, attrs: Record<string, string | null>) => Promise<void>;
+export type SetStatus = (db: Db, actor: Actor, ref: Ref, status: string) => Promise<number>; // pages changed
+
+export interface ClaimRequest {
+  ref: Ref; // project, chapter or ranges
+  size?: number; // how many free pages; default 10 for a project or chapter ref, all free ones for ranges
+  status?: string;
+  minPriority?: Priority;
+  session: SessionInfo;
+}
+export interface Claimed {
+  batch: string; // "proj-ch-1-8"
+  ranges: Range[];
+  expiresAt: Date;
+}
+/** null: nothing free. A paused project throws "paused". Without a chapter: highest priority first. */
+export type Claim = (db: Db, actor: Actor, request: ClaimRequest) => Promise<Claimed | null>;
+/** Extends the actor's batches by 60 minutes; returns those that no longer exist. */
+export type Keep = (db: Db, actor: Actor, batches: string[]) => Promise<{ expired: string[] }>;
+export interface ReleaseUpdate {
+  ranges: Range[];
+  status?: string;
+  attrs?: Record<string, string | null>;
+}
+export type Release = (db: Db, actor: Actor, batch: string, updates?: ReleaseUpdate[]) => Promise<void>;
+export type ExpireBatches = (db: Db) => Promise<void>;

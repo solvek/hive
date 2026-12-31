@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRanges, parseRanges } from "../src/core/ranges.ts";
+import { formatRanges, parseRanges } from "../src/core/ranges.js";
 
 describe("page ranges", () => {
   it("parses a batch with single pages and ranges", () => {

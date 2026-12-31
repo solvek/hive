@@ -1,9 +1,9 @@
-import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import app from "../src/index.js";
 
-describe("worker", () => {
+describe("app", () => {
   it("answers on the root", async () => {
-    const response = await exports.default.fetch("https://hive.test/");
+    const response = await app.request("/");
     expect(await response.text()).toBe("Hive");
   });
 });

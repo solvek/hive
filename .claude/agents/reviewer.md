@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Security and code review of Hive against docs/requirements.md. Used by session S8 of docs/plan.md.
+description: Security and code review of Hive against docs/requirements.md. Used by task T33 of docs/plan.md.
 model: opus
 effort: high
 ---

@@ -4,18 +4,18 @@
 
 Hive coordinates the work of AI agents and shows its progress. Agents talk to it over MCP: they take free page ranges into work, report that they are still busy, store notes as attributes and release the pages. People watch projects, chapters and pages in a web interface (English, Ukrainian, Polish).
 
-It runs on the free plan of Cloudflare (Workers, D1, KV).
+It runs on the free plans of Vercel and Supabase (PostgreSQL).
 
 **Status:** skeleton and plan. The features are not implemented yet.
 
 - [Requirements](docs/requirements.md)
 - [Architecture](docs/architecture.md)
-- [Implementation plan](docs/plan.md)
+- [Implementation plan](docs/plan.md) and [task cards](docs/tasks/)
 - [Running the plan as a Claude project](docs/claude-project.md)
 
 ## Develop
 
-Node.js 24 and pnpm (`corepack enable`):
+Node.js 22 or newer and pnpm (`corepack enable`):
 
 ```sh
 pnpm install
