@@ -62,6 +62,7 @@ interface ChapterRow {
   id: number;
   key: string;
   priority: number;
+  has_free: boolean;
 }
 
 /** The chapters a claim may take pages from, in the order to try them. */
@@ -70,18 +71,26 @@ async function candidates(
   projectId: number,
   ref: Ref,
   minPriority: number,
+  wanted: Wanted,
 ): Promise<ChapterRow[]> {
   const only = "chapter" in ref ? ref.chapter : null;
   const rows = await db.query<ChapterRow>(
-    `select id, key, priority from chapters
-     where project_id = $1 and ($2::text is null or key = $2)
-     order by priority desc, key collate "C"`,
-    [projectId, only],
+    `select c.id, c.key, c.priority,
+       exists (
+         select 1 from pages p
+         where p.chapter_id = c.id and p.batch_id is null
+           and ($3::int4multirange is null or p.number <@ $3::int4multirange)
+           and ($4::smallint is null or p.status = $4::smallint)
+       ) has_free
+     from chapters c
+     where c.project_id = $1 and ($2::text is null or c.key = $2)
+     order by c.priority desc, c.key collate "C"`,
+    [projectId, only, wanted.ranges, wanted.status],
   );
   if (only !== null && rows.length === 0) {
     throw new HiveError("not_found", `Chapter "${only}" not found`);
   }
-  return rows.filter((row) => row.priority >= minPriority);
+  return rows.filter((row) => row.has_free && row.priority >= minPriority);
 }
 
 /** The leading ranges whose batch ref still fits into MAX_REF characters. */
@@ -207,6 +216,7 @@ export const claim: Claim = async (db, actor, request) => {
       project.id,
       ref,
       data.minPriority ?? 0,
+      wanted,
     )) {
       const claimed = await claimChapter(tx, chapter, wanted);
       if (claimed !== null) return claimed;

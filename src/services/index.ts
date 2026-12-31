@@ -5,5 +5,5 @@ export type * from "./contract.js";
 export { defineProject } from "./define.js";
 export { deleteProject, setPaused, setPriority } from "./manage.js";
 export { listPages, setStatus } from "./pages.js";
-export { getProject, listChapters, listProjects } from "./read.js";
+export { countProjects, getProject, listChapters, listProjects } from "./read.js";
 export { claim, expireBatches, keep, release } from "./work.js";

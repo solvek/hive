@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HiveError } from "../src/core/errors.js";
 import type { Actor } from "../src/core/types.js";
 import { defineProject } from "../src/services/define.js";
-import { getProject, listChapters, listProjects } from "../src/services/read.js";
+import { countProjects, getProject, listChapters, listProjects } from "../src/services/read.js";
 import { type TestDb, testDb } from "./helpers/db.js";
 import { addUser } from "./helpers/user.js";
 
@@ -234,6 +234,21 @@ describe("attributes", () => {
   });
 });
 
+describe("one chapter", () => {
+  it("reads the same as its entry in the whole list, with counts and attributes", async () => {
+    const options = { counts: true, attrs: "*" } as const;
+    const all = await listChapters(db, owner, "book", options);
+    for (const chapter of all) {
+      const one = await listChapters(db, owner, "book", { ...options, chapter: chapter.key });
+      expect(one).toEqual([chapter]);
+    }
+  });
+
+  it("is an empty list when there is no such chapter", async () => {
+    expect(await listChapters(db, owner, "book", { chapter: "nope" })).toEqual([]);
+  });
+});
+
 describe("access", () => {
   it("lists only the actor's own projects by default", async () => {
     const mine = await listProjects(db, owner, {});
@@ -256,6 +271,15 @@ describe("access", () => {
   it("gives a user not_found for a project of someone else", async () => {
     expect((await failure(getProject(db, other, "book", {}))).code).toBe("not_found");
     expect((await failure(listChapters(db, other, "book", {}))).code).toBe("not_found");
+  });
+
+  it("counts the projects of each owner as the lists do, for an admin only", async () => {
+    const counts = await countProjects(db, root);
+    for (const ownerId of ["owner", "other", "root"]) {
+      const list = await listProjects(db, root, { ownerId });
+      expect(counts.get(ownerId) ?? 0).toBe(list.length);
+    }
+    expect((await failure(countProjects(db, owner))).code).toBe("forbidden");
   });
 
   it("lets an admin read any project", async () => {

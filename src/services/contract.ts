@@ -30,7 +30,10 @@ export type DefineProject = (db: Db, actor: Actor, input: ProjectDefinition) => 
 /** ownerId defaults to the actor; only an admin may pass another one. */
 export type ListProjects = (db: Db, actor: Actor, options: ReadOptions & { ownerId?: string }) => Promise<ProjectSummary[]>;
 export type GetProject = (db: Db, actor: Actor, project: string, options: ReadOptions) => Promise<ProjectSummary>;
-export type ListChapters = (db: Db, actor: Actor, project: string, options: ReadOptions) => Promise<ChapterSummary[]>;
+/** Number of projects of each owner who has any, by user id; admin only. */
+export type CountProjects = (db: Db, actor: Actor) => Promise<Map<string, number>>;
+/** chapter: only that one, without reading the others; an empty list when there is none. */
+export type ListChapters = (db: Db, actor: Actor, project: string, options: ReadOptions & { chapter?: string }) => Promise<ChapterSummary[]>;
 export type DeleteProject = (db: Db, actor: Actor, project: string) => Promise<void>;
 export type SetPaused = (db: Db, actor: Actor, project: string, paused: boolean) => Promise<void>;
 /** chapter omitted: all chapters of the project. */

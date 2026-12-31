@@ -12,7 +12,7 @@ import type {
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
 import { pickAttrs } from "./attrs.js";
-import type { GetProject, ListChapters, ListProjects, ReadOptions } from "./contract.js";
+import type { CountProjects, GetProject, ListChapters, ListProjects, ReadOptions } from "./contract.js";
 import { expireBatches } from "./work.js";
 
 interface ProjectRow {
@@ -91,7 +91,8 @@ function group<T>(items: readonly T[], keyOf: (item: T) => number | null): Map<n
   return groups;
 }
 
-async function loadCounts(db: Db, projectIds: number[]): Promise<CountData> {
+/** chapterId: count only the pages of that chapter. */
+async function loadCounts(db: Db, projectIds: number[], chapterId?: number): Promise<CountData> {
   const statusRows = await db.query<StatusRow>(
     "select project_id, position, name from statuses where project_id = any($1) order by project_id, position",
     [projectIds],
@@ -99,8 +100,9 @@ async function loadCounts(db: Db, projectIds: number[]): Promise<CountData> {
   const cells = await db.query<CellRow>(
     `select c.project_id, c.id, p.status, count(*)::int total, count(p.batch_id)::int busy
      from chapters c join pages p on p.chapter_id = c.id
-     where c.project_id = any($1) group by 1, 2, 3`,
-    [projectIds],
+     where c.project_id = any($1) and ($2::bigint is null or c.id = $2)
+     group by 1, 2, 3`,
+    [projectIds, chapterId ?? null],
   );
   return {
     statuses: group(statusRows, (row) => row.project_id),
@@ -126,10 +128,13 @@ function countsOf(statuses: StatusName[], cells: CellRow[]): Counts {
   return { total, busy, byStatus };
 }
 
-async function loadAttrs(db: Db, projectIds: number[]): Promise<AttrRow[]> {
+/** Attributes of the projects and their chapters; with chapterId, only those of that chapter. */
+async function loadAttrs(db: Db, projectIds: number[], chapterId?: number): Promise<AttrRow[]> {
   return db.query<AttrRow>(
-    "select project_id, chapter_id, name, value from attributes where project_id = any($1) and page is null order by name collate \"C\"",
-    [projectIds],
+    `select project_id, chapter_id, name, value from attributes
+     where project_id = any($1) and page is null and ($2::bigint is null or chapter_id = $2)
+     order by name collate "C"`,
+    [projectIds, chapterId ?? null],
   );
 }
 
@@ -186,6 +191,16 @@ export const listProjects: ListProjects = async (db, actor, options) => {
   return summarize(db, rows, options);
 };
 
+export const countProjects: CountProjects = async (db, actor) => {
+  if (!actor.isAdmin) {
+    throw new HiveError("forbidden", "Only an admin may count the projects of every user");
+  }
+  const rows = await db.query<{ owner_id: string; projects: number }>(
+    "select owner_id, count(*)::int projects from projects group by owner_id",
+  );
+  return new Map(rows.map((row) => [row.owner_id, row.projects]));
+};
+
 export const getProject: GetProject = async (db, actor, project, options) => {
   await expireBatches(db);
   const access = await findProject(db, actor, project);
@@ -199,11 +214,15 @@ export const listChapters: ListChapters = async (db, actor, project, options) =>
   await expireBatches(db);
   const access = await findProject(db, actor, project);
   const chapters = await db.query<ChapterRow>(
-    "select id, project_id, key, name, priority, page_count from chapters where project_id = $1 order by key",
-    [access.id],
+    `select id, project_id, key, name, priority, page_count from chapters
+     where project_id = $1 and ($2::text is null or key = $2) order by key`,
+    [access.id, options.chapter ?? null],
   );
-  const counts = options.counts === true ? await loadCounts(db, [access.id]) : undefined;
-  const attrRows = wantsAttrs(options) ? await loadAttrs(db, [access.id]) : [];
+  // With a chapter named, counts and attributes are read for it alone.
+  const only = options.chapter === undefined ? undefined : chapters[0];
+  if (options.chapter !== undefined && only === undefined) return [];
+  const counts = options.counts === true ? await loadCounts(db, [access.id], only?.id) : undefined;
+  const attrRows = wantsAttrs(options) ? await loadAttrs(db, [access.id], only?.id) : [];
   const chapterAttrs = group(attrRows, (row) => row.chapter_id);
 
   return chapters.map((chapter) => {

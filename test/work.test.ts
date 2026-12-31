@@ -226,6 +226,24 @@ describe("claim", () => {
     expect(await busy(db)).toBe(claimed.ranges.length);
   });
 
+  it("starts no batch in a chapter that has nothing to give", async () => {
+    const db = await open("work_untried");
+    const number = (batch: string): number => Number(batch.split("#")[1]);
+    // Every page of the urgent chapter z and of b is busy, and only c has a page "doing".
+    await take(db, { ref: chapter("z") });
+    const before = await take(db, { ref: chapter("b") });
+    await db.query(
+      "update pages set status = 1 where number = 7 and chapter_id = (select id from chapters where key = 'c')",
+    );
+    expect(await claim(db, owner, { ref: chapter("z"), session })).toBeNull();
+    expect(await claim(db, owner, { ref: pagesOf("b", { from: 1, to: 5 }), session })).toBeNull();
+    expect(await claim(db, owner, { ref: { project: "book" }, status: "done", session })).toBeNull();
+    const after = await take(db, { ref: { project: "book" }, status: "doing" });
+    expect(taken(after.batch)).toBe("book-c-7");
+    // Batch numbers are never reused, so a batch that was inserted and deleted would leave a gap.
+    expect(number(after.batch)).toBe(number(before.batch) + 1);
+  });
+
   it("returns null and leaves no batch when nothing is free", async () => {
     const db = await open("work_none");
     await take(db, { ref: chapter("z") });

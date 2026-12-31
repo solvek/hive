@@ -74,8 +74,7 @@ async function loadChapter(
   if (!isKey(projectKey) || !isKey(chapterKey)) return null;
   try {
     const project = await getProject(db, actor, projectKey, {});
-    const chapters = await listChapters(db, actor, projectKey, { counts: true, attrs: "*" });
-    const chapter = chapters.find((item) => item.key === chapterKey);
+    const [chapter] = await listChapters(db, actor, projectKey, { chapter: chapterKey, counts: true, attrs: "*" });
     if (chapter === undefined) return null;
     if (chapter.counts === undefined) throw new Error("Counts were asked for but missing");
     const pages = await listPages(db, actor, {

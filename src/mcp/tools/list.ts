@@ -30,10 +30,12 @@ export const list: ToolDef<typeof input.shape> = {
     }
     const target = parseRef(ref);
     if ("ranges" in target) throw new HiveError("invalid", "list takes a project or a chapter");
-    let chapters = await listChapters(db, actor, target.project, options);
-    if ("chapter" in target) {
-      chapters = chapters.filter((chapter) => chapter.key === target.chapter);
-      if (chapters.length === 0) throw new HiveError("not_found", `Chapter "${ref}" not found`);
+    const chapters = await listChapters(db, actor, target.project, {
+      ...options,
+      ...("chapter" in target ? { chapter: target.chapter } : {}),
+    });
+    if ("chapter" in target && chapters.length === 0) {
+      throw new HiveError("not_found", `Chapter "${ref}" not found`);
     }
     return chapters.map((chapter) => formatChapter(target.project, chapter)).join("\n") || "no chapters";
   },

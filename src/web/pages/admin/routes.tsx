@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { Auth } from "../../../auth/config.js";
 import type { Db } from "../../../db/contract.js";
 import { generatePassword } from "../../../core/password.js";
-import { listProjects } from "../../../services/read.js";
+import { countProjects } from "../../../services/read.js";
 import { ConfirmButton } from "../../components/confirm-button.js";
 import { Layout, NAV_PATHS } from "../../components/layout.js";
 import type { View, WebVariables } from "../../contract.js";
@@ -152,14 +152,13 @@ async function listUsers(auth: Auth, headers: Headers) {
 
 async function loadUsers(auth: Auth, db: Db, admin: Admin, headers: Headers): Promise<UserRow[]> {
   const users = await listUsers(auth, headers);
-  return Promise.all(
-    users.map(async (user) => ({
-      id: user.id,
-      email: user.email,
-      role: user.role ?? "user",
-      projects: (await listProjects(db, admin, { ownerId: user.id })).length,
-    })),
-  );
+  const projects = await countProjects(db, admin);
+  return users.map((user) => ({
+    id: user.id,
+    email: user.email,
+    role: user.role ?? "user",
+    projects: projects.get(user.id) ?? 0,
+  }));
 }
 
 async function findUser(auth: Auth, headers: Headers, id: string) {

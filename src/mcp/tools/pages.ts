@@ -41,8 +41,10 @@ function sumCounts(parts: readonly Counts[]): Counts {
 
 /** The chapters the ref names must exist; counts describe them, or the whole project. */
 async function scopeLine(db: Db, actor: Actor, target: Ref, counts: boolean): Promise<string | undefined> {
-  const chapters = await listChapters(db, actor, target.project, { counts });
-  const scope = "chapter" in target ? chapters.filter((chapter) => chapter.key === target.chapter) : chapters;
+  const scope = await listChapters(db, actor, target.project, {
+    counts,
+    ...("chapter" in target ? { chapter: target.chapter } : {}),
+  });
   if ("chapter" in target && scope.length === 0) {
     throw new HiveError("not_found", `Chapter "${target.project}-${target.chapter}" not found`);
   }
