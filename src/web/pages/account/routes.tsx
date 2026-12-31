@@ -4,21 +4,36 @@ import { type Context, Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { z } from "zod";
 import type { Auth } from "../../../auth/config.js";
+import { signedOAuthQuery } from "../../../auth/mcp.js";
 import { Layout, NAV_PATHS } from "../../components/layout.js";
 import type { View, WebVariables } from "../../contract.js";
 import { accountWords } from "../../i18n/account.js";
+import { consentRoutes } from "./consent.js";
 
 const LOGIN_PATH = "/login";
 
-const LoginForm = z.object({ email: z.string(), password: z.string() });
+/** `oauth_query` is the signed request of an MCP client that waits for the sign-in. */
+const LoginForm = z.object({
+  email: z.string(),
+  password: z.string(),
+  oauth_query: z.string().optional(),
+});
+const OAuthRedirect = z.object({ redirect: z.literal(true), url: z.string() });
+const OAuthError = z.object({ error: z.literal("invalid_signature") });
 
 const Password = z.string().min(8).max(128);
 const PasswordForm = z.object({ current: z.string(), next: z.string(), repeat: z.string() });
 
-type LoginError = "wrongCredentials" | "tooManyAttempts";
+type LoginError = "wrongCredentials" | "tooManyAttempts" | "requestExpired";
 type PasswordError = "wrongPassword" | "badLength" | "mismatch";
 
-function LoginPage({ view, error }: { view: View; error?: LoginError }) {
+interface LoginPageProps {
+  view: View;
+  oauthQuery: string | undefined;
+  error?: LoginError;
+}
+
+function LoginPage({ view, oauthQuery, error }: LoginPageProps) {
   const words = accountWords[view.lang];
   return (
     <Layout view={view} title={words.signInTitle}>
@@ -28,6 +43,7 @@ function LoginPage({ view, error }: { view: View; error?: LoginError }) {
         </p>
       )}
       <form method="post" action={LOGIN_PATH}>
+        {oauthQuery !== undefined && <input type="hidden" name="oauth_query" value={oauthQuery} />}
         <p>
           <label>
             {words.email} <input type="email" name="email" autocomplete="username" required />
@@ -123,22 +139,37 @@ export function accountRoutes(auth: Auth) {
   const sameOrigin = csrf({ origin: new URL(auth.options.baseURL).origin });
 
   return new Hono<{ Variables: WebVariables }>()
-    .get(LOGIN_PATH, (c) => c.html(<LoginPage view={c.get("view")} />))
+    .route("/", consentRoutes(auth))
+    .get(LOGIN_PATH, (c) =>
+      c.html(<LoginPage view={c.get("view")} oauthQuery={signedOAuthQuery(c.req.url)} />),
+    )
     .post(LOGIN_PATH, sameOrigin, async (c) => {
       const view = c.get("view");
       const form = LoginForm.safeParse(await c.req.parseBody());
+      const oauthQuery = form.data?.oauth_query;
       const answer = form.success ? await signIn(auth, c.req.raw.headers, form.data) : null;
       if (answer?.status === 429) {
-        return c.html(<LoginPage view={view} error="tooManyAttempts" />, 429);
+        return c.html(
+          <LoginPage view={view} oauthQuery={oauthQuery} error="tooManyAttempts" />,
+          429,
+        );
       }
       if (answer?.ok !== true) {
         if (answer !== null && answer.status >= 500) {
           throw new Error(`Sign in failed with status ${String(answer.status)}`);
         }
-        return c.html(<LoginPage view={view} error="wrongCredentials" />, 401);
+        if (answer?.status === 400 && OAuthError.safeParse(await answer.json()).success) {
+          return c.html(<LoginPage view={view} oauthQuery={undefined} error="requestExpired" />, 400);
+        }
+        return c.html(
+          <LoginPage view={view} oauthQuery={oauthQuery} error="wrongCredentials" />,
+          401,
+        );
       }
       copyCookies(c, answer.headers);
-      return c.redirect(NAV_PATHS.home, 303);
+      if (oauthQuery === undefined) return c.redirect(NAV_PATHS.home, 303);
+      // Better Auth answers with the next step of the authorization: the consent page or the client.
+      return c.redirect(OAuthRedirect.parse(await answer.json()).url, 303);
     })
     .post(NAV_PATHS.signOut, sameOrigin, async (c) => {
       const { headers } = await auth.api.signOut({ headers: c.req.raw.headers, returnHeaders: true });

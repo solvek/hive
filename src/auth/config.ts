@@ -5,6 +5,7 @@ import { betterAuth } from "better-auth";
 import { admin, jwt } from "better-auth/plugins";
 import type pg from "pg";
 import { z } from "zod";
+import { endAccessOnNewPassword, mcpResource } from "./mcp.js";
 
 const AuthEnv = z.object({
   APP_URL: z.url({ protocol: /^https?$/ }).transform((url) => url.replace(/\/+$/, "")),
@@ -21,13 +22,30 @@ export function createAuth(pool: pg.Pool, env: Record<string, string | undefined
     emailAndPassword: { enabled: true, disableSignUp: true },
     // Instances do not share memory.
     rateLimit: { enabled: true, storage: "database" },
-    // The session JWT would be signed with the access tokens' key.
-    disabledPaths: ["/token"],
+    // The session JWT would be signed with the access tokens' key. Over HTTP a password could be
+    // changed without ending the other sessions; the site's page calls auth.api, which stays open.
+    disabledPaths: ["/token", "/change-password"],
+    hooks: { after: endAccessOnNewPassword },
     telemetry: { enabled: false },
     plugins: [
       admin(),
       jwt({ disableSettingJwtHeader: true }),
-      mcp({ loginPage: "/login", consentPage: "/consent", resource: `${APP_URL}/mcp` }),
+      mcp({
+        loginPage: "/login",
+        consentPage: "/consent",
+        resource: mcpResource(APP_URL),
+        // Clients act for a user in Hive and get no profile data; refresh tokens need this scope.
+        scopes: ["offline_access"],
+        grantTypes: ["authorization_code", "refresh_token"],
+        accessTokenExpiresIn: 15 * 60,
+        // For clients without Client ID Metadata Documents; see "MCP authorization" in the architecture.
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        clientRegistrationDefaultApplicationType: "infer",
+        // By default every signed-in user could manage clients and resources over HTTP.
+        clientPrivileges: () => false,
+        resourcePrivileges: () => false,
+      }),
       cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
     ],
   });

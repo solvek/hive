@@ -54,10 +54,7 @@ export async function removeUser(auth: Auth, headers: Headers, userId: string): 
   await auth.api.removeUser({ body: { userId }, headers });
 }
 
-export async function revokeSessions(auth: Auth, headers: Headers, userId: string): Promise<void> {
-  await auth.api.revokeUserSessions({ body: { userId }, headers });
-}
-
+// Also ends the user's sessions.
 export async function setPassword(
   auth: Auth,
   headers: Headers,
@@ -65,6 +62,13 @@ export async function setPassword(
   newPassword: string,
 ): Promise<void> {
   await auth.api.setUserPassword({ body: { userId, newPassword }, headers });
-  await revokeSessions(auth, headers, userId);
 }
 ```
+
+A new password, changed or set by an admin, ends the user's MCP access: a hook in `src/auth/mcp.ts` does it.
+
+## MCP
+- `mcpEndpoint(auth, db)` (`src/auth/mcp.ts`) is the handler of `/mcp`, all methods: `(Request) => Promise<Response>`.
+- Better Auth has to receive `/api/auth/*` and `/.well-known/*` (discovery): `auth.handler(c.req.raw)`.
+- `accountRoutes(auth)` includes the consent page `/consent`. No CSP `form-action`: the sign-in and
+  consent forms redirect to the client, on another origin.

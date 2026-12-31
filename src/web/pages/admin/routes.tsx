@@ -217,11 +217,11 @@ export function adminRoutes(auth: Auth) {
         const users = await loadUsers(auth, db, admin, headers);
         return c.html(<UsersPage view={view} users={users} error="notFound" />, 404);
       }
-      // The user's sessions end with the new password.
+      // The new password also ends the user's sessions and MCP access (src/auth/mcp.ts). If that is
+      // the admin's own session, nothing can be read after it, so the list is loaded first.
+      const users = await loadUsers(auth, db, admin, headers);
       const password = generatePassword();
       await auth.api.setUserPassword({ body: { userId: target.id, newPassword: password }, headers });
-      await auth.api.revokeUserSessions({ body: { userId: target.id }, headers });
-      const users = await loadUsers(auth, db, admin, headers);
       return c.html(
         <UsersPage
           view={view}

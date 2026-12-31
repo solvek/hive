@@ -83,11 +83,16 @@ scan-f12 120p new:40 done:80
 
 **Session information.** `claim` accepts `session: {name, harness, version, attrs}`. What is missing comes from the MCP client info (sent on every request by 2026-07-28 clients, only at initialization by older ones) and from the OAuth client name.
 
+**MCP authorization.** `src/auth/mcp.ts` guards `/mcp`; the consent page is `/consent`.
+- Access tokens are JWTs for 15 minutes. Every call also checks in the database that the user, the client and the consent exist and that the token is not older than the consent, so an ended access stops at once.
+- One scope, `offline_access` (refresh tokens): clients get no profile data. The client credentials grant is off.
+- Dynamic client registration is on (`allowDynamicClientRegistration`), without sign-in. MCP 2026-07-28 prefers Client ID Metadata Documents, but clients of the 2025 versions may only know registration and could not connect at all. The price is that anyone can store a client record with any name. A record gives no access by itself: that takes a user who signs in and consents, PKCE is required, registration is limited to 5 a minute per address, and the consent page shows where the access goes and says that the name is not verified.
+- Nobody manages OAuth clients or resources over HTTP (`clientPrivileges`, `resourcePrivileges`); Better Auth lets every signed-in user do it by default.
+
 ## Web and accounts
 - Better Auth cookie sessions, origin check on every form, login rate limit stored in the database (instances do not share memory).
 - Passwords: generated ones are 16 random characters and shown once.
-- Changing or resetting a password and deleting a user end the sessions and OAuth grants. Access tokens may be signed JWTs that stay valid until they expire: keep them short and check on every MCP call that the user and grant still exist.
-- Older MCP clients may need dynamic client registration, which Better Auth enables only on request (`allowDynamicClientRegistration`); task T29 decides.
+- Changing or resetting a password and deleting a user end the sessions and OAuth grants. A Better Auth hook does it, so it holds for every way a password is set.
 - Attribute values are untrusted: always escaped; only `http` and `https` URLs become links.
 - Languages: typed dictionaries (`uk` and `pl` must satisfy the type of `en`, so a missing string does not compile); chosen by cookie, else `Accept-Language`.
 - Themes: CSS variables, `prefers-color-scheme`, a switch stored in a cookie.
