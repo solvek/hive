@@ -11,7 +11,7 @@ export interface Progress {
   busy: number;
   busyPercent: number;
   byStatus: StatusProgress[];
-  done: number; // pages in the last status
+  done: number; // pages in final statuses
   donePercent: number;
 }
 
@@ -20,10 +20,10 @@ function percent(part: number, total: number): number {
   return total === 0 ? 0 : Math.floor((100 * part) / total);
 }
 
-/** Turns page counts into percentages; "done" is the last status of the project. */
+/** Turns page counts into percentages; "done" adds up the final statuses of the project. */
 export function progress(counts: Counts): Progress {
   const { total, busy, byStatus } = counts;
-  const done = byStatus.at(-1)?.pages ?? 0;
+  const done = byStatus.reduce((sum, status) => sum + (status.final ? status.pages : 0), 0);
   return {
     total,
     busy,
@@ -39,7 +39,10 @@ export function progress(counts: Counts): Progress {
 }
 
 /** Adds up page counts. The statuses default to those of the first part, in its order; a status with no pages totals 0. */
-export function sumCounts(parts: readonly Counts[], statuses: readonly string[] = parts[0]?.byStatus.map((status) => status.name) ?? []): Counts {
+export function sumCounts(
+  parts: readonly Counts[],
+  statuses: readonly { name: string; final: boolean }[] = parts[0]?.byStatus ?? [],
+): Counts {
   const pages = new Map<string, number>();
   for (const part of parts) {
     for (const status of part.byStatus) pages.set(status.name, (pages.get(status.name) ?? 0) + status.pages);
@@ -47,6 +50,6 @@ export function sumCounts(parts: readonly Counts[], statuses: readonly string[] 
   return {
     total: parts.reduce((sum, part) => sum + part.total, 0),
     busy: parts.reduce((sum, part) => sum + part.busy, 0),
-    byStatus: statuses.map((name) => ({ name, pages: pages.get(name) ?? 0 })),
+    byStatus: statuses.map(({ name, final }) => ({ name, final, pages: pages.get(name) ?? 0 })),
   };
 }

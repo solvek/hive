@@ -469,3 +469,37 @@ describe("release", () => {
     );
   });
 });
+
+describe("several final statuses", () => {
+  const definition: ProjectDefinition = {
+    project: "book",
+    name: "The Book",
+    statuses: ["todo", "duplicate", "check", "done"],
+    final: ["duplicate", "done"],
+    chapters: [{ key: "a", pages: 6 }],
+  };
+
+  async function marked(name: string): Promise<TestDb> {
+    const db = await open(name, definition);
+    await db.query("update pages set status = 1 where number <= 2"); // duplicate
+    await db.query("update pages set status = 2 where number = 3"); // check
+    await db.query("update pages set status = 3 where number = 4"); // done
+    return db;
+  }
+
+  it("are not given out unasked", async () => {
+    const db = await marked("final_unasked");
+    const first = await take(db, {});
+    expect(first.status).toBe("check");
+    const second = await take(db, {});
+    expect(second.status).toBe("todo");
+    expect(await claim(db, owner, { session })).toBeNull();
+    expect(await busy(db)).toBe(3);
+  });
+
+  it("are given when the status is named", async () => {
+    const db = await marked("final_named_claim");
+    await take(db, { status: "duplicate" });
+    expect(await busy(db)).toBe(2);
+  });
+});

@@ -118,9 +118,9 @@ describe("counts", () => {
       total: 5,
       busy: 2,
       byStatus: [
-        { name: "todo", pages: 4 },
-        { name: "review", pages: 0 },
-        { name: "done", pages: 1 },
+        { name: "todo", pages: 4, final: false },
+        { name: "review", pages: 0, final: false },
+        { name: "done", pages: 1, final: true },
       ],
     });
   });
@@ -135,9 +135,9 @@ describe("counts", () => {
           total: 3,
           busy: 2,
           byStatus: [
-            { name: "todo", pages: 2 },
-            { name: "review", pages: 0 },
-            { name: "done", pages: 1 },
+            { name: "todo", pages: 2, final: false },
+            { name: "review", pages: 0, final: false },
+            { name: "done", pages: 1, final: true },
           ],
         },
       ],
@@ -148,9 +148,9 @@ describe("counts", () => {
           total: 2,
           busy: 0,
           byStatus: [
-            { name: "todo", pages: 2 },
-            { name: "review", pages: 0 },
-            { name: "done", pages: 0 },
+            { name: "todo", pages: 2, final: false },
+            { name: "review", pages: 0, final: false },
+            { name: "done", pages: 0, final: true },
           ],
         },
       ],
@@ -162,7 +162,7 @@ describe("counts", () => {
     expect(project.counts).toEqual({
       total: 0,
       busy: 0,
-      byStatus: [{ name: "todo", pages: 0 }],
+      byStatus: [{ name: "todo", pages: 0, final: false }],
     });
   });
 
@@ -285,5 +285,20 @@ describe("access", () => {
   it("lets an admin read any project", async () => {
     expect((await getProject(db, root, "theirs", {})).ownerId).toBe("other");
     expect((await listChapters(db, root, "book", {})).length).toBe(2);
+  });
+});
+
+describe("chapters by status", () => {
+  it("keeps only the chapters with a page in the status, with all their counts", async () => {
+    const done = await listChapters(db, owner, "book", { status: "done", counts: true });
+    expect(done.map((chapter) => [chapter.key, chapter.counts?.total])).toEqual([["ch1", 3]]);
+    const todo = await listChapters(db, owner, "book", { status: "todo" });
+    expect(todo.map((chapter) => chapter.key)).toEqual(["ch1", "ch2"]);
+    expect(await listChapters(db, owner, "book", { status: "review" })).toEqual([]);
+  });
+
+  it("refuses a status the project does not have", async () => {
+    const error = await failure(listChapters(db, owner, "book", { status: "lost" }));
+    expect(error.code).toBe("invalid");
   });
 });

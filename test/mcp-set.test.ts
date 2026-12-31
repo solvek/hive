@@ -100,3 +100,56 @@ describe("set status", () => {
     ).toEqual({});
   });
 });
+
+describe("set many at once", () => {
+  beforeAll(async () => {
+    await db.query("update pages set status = 0");
+  });
+
+  const chapterAttrs = (chapter: string) => getAttrs(db, owner, { project: "book", chapter }, "*");
+  const statusesOf = async (chapter: string) =>
+    (await listPages(db, owner, { ref: { project: "book", chapter } })).map((page) => page.status);
+
+  it("changes statuses and attributes of many chapters in one call", async () => {
+    const result = await callTool(handler, "set", {
+      items: [
+        { ref: "book-ch1", status: "done", attrs: { many: "one" } },
+        { ref: "book-ch2", attrs: { many: "two" } },
+        { ref: "book-ch2-2", status: "done" },
+      ],
+    });
+    expect(result).toEqual({ text: "ok 3 changes", isError: false });
+    expect(await statusesOf("ch1")).toEqual(["done", "done", "done", "done"]);
+    expect(await statusesOf("ch2")).toEqual(["todo", "done"]);
+    expect(await chapterAttrs("ch1")).toMatchObject({ many: "one" });
+    expect(await chapterAttrs("ch2")).toMatchObject({ many: "two" });
+  });
+
+  it("keeps none of them when one is refused, and says which", async () => {
+    const result = await callTool(handler, "set", {
+      items: [
+        { ref: "book-ch2", status: "todo", attrs: { many: "changed" } },
+        { ref: "book-ch9", status: "done" },
+      ],
+    });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("book-ch9: ");
+    expect(await statusesOf("ch2")).toEqual(["todo", "done"]);
+    expect(await chapterAttrs("ch2")).toMatchObject({ many: "two" });
+  });
+
+  it("refuses items together with a ref, neither of them, and an item without a change", async () => {
+    const items = [{ ref: "book-ch1", status: "todo" }];
+    for (const args of [{ ref: "book-ch1", items }, { items, status: "done" }, {}, { items: [{ ref: "book" }] }]) {
+      expect((await callTool(handler, "set", args)).isError).toBe(true);
+    }
+  });
+
+  it("holds the write limit for the whole call", async () => {
+    const attrs = { big: "x".repeat(2000) };
+    const items = Array.from({ length: 700 }, () => ({ ref: "book-ch1-1-4", attrs }));
+    const result = await callTool(handler, "set", { items });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("characters");
+  });
+});

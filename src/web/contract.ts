@@ -18,7 +18,7 @@ export interface LayoutProps {
 }
 export interface ProgressBlockProps {
   view: View;
-  counts: Counts; // "completed" is the last status of byStatus
+  counts: Counts; // "completed" adds up the final statuses of byStatus
 }
 export interface AttributeTableProps {
   view: View;

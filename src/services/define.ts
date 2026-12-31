@@ -14,6 +14,7 @@ import {
   PrioritySchema,
 } from "./common.js";
 import type { DefineProject, DefineResult } from "./contract.js";
+import { expireBatches } from "./work.js";
 
 const KeySchema = z.string().refine(isKey, "a key is 1 to 6 lowercase letters or digits");
 const NameSchema = z
@@ -33,6 +34,7 @@ const ChapterSchema = z.object({
   name: NameSchema.optional(),
   pages: PageSchema.optional(),
   priority: PrioritySchema.optional(),
+  delete: z.boolean().optional(),
 });
 
 /** Shape of any definition. Whether name, statuses and pages are required depends on the project being new. */
@@ -41,6 +43,7 @@ const DefinitionSchema = z
     project: KeySchema,
     name: NameSchema.optional(),
     statuses: StatusesSchema.optional(),
+    final: z.array(NameSchema).optional(),
     paused: z.boolean().optional(),
     priority: PrioritySchema.optional(),
     chapters: z.array(ChapterSchema).default([]),
@@ -63,6 +66,7 @@ interface NewProject {
   project: string;
   name: string;
   statuses: string[];
+  final: string[];
   paused: boolean | undefined;
   priority: Priority | undefined;
   chapters: NewChapter[];
@@ -74,6 +78,7 @@ function invalid(message: string): HiveError {
 
 /** A new chapter needs its pages. */
 function requireNewChapter(chapter: Definition["chapters"][number]): NewChapter {
+  if (chapter.delete === true) throw invalid(`chapters.${chapter.key}: there is no such chapter to delete`);
   if (chapter.pages === undefined) {
     throw invalid(`chapters.${chapter.key}.pages: required when the chapter is new`);
   }
@@ -81,11 +86,19 @@ function requireNewChapter(chapter: Definition["chapters"][number]): NewChapter 
 }
 
 /** One define call adds at most MAX_NEW_PAGES pages, so a single call cannot fill the database. */
-function checkNewPages(chapters: NewChapter[]): void {
-  const total = chapters.reduce((sum, chapter) => sum + chapter.pages, 0);
+function checkNewPages(chapters: NewChapter[], grown = 0): void {
+  const total = chapters.reduce((sum, chapter) => sum + chapter.pages, grown);
   if (total > MAX_NEW_PAGES) {
     throw invalid(`chapters: at most ${String(MAX_NEW_PAGES)} new pages in one call, this one adds ${String(total)}`);
   }
+}
+
+/** The final statuses must be statuses of the project, and one must be left to work on. */
+function checkFinal(final: string[], statuses: string[]): string[] {
+  const unknown = final.find((name) => !statuses.includes(name));
+  if (unknown !== undefined) throw invalid(`final: "${unknown}" is not a status of the project`);
+  if (statuses.every((name) => final.includes(name))) throw invalid("final: one status must not be final");
+  return final;
 }
 
 /** A new project needs a name, statuses, and pages for every chapter. */
@@ -98,6 +111,7 @@ function requireNew(data: Definition): NewProject {
     project: data.project,
     name: data.name,
     statuses: data.statuses,
+    final: checkFinal(data.final ?? (data.statuses.length > 1 ? data.statuses.slice(-1) : []), data.statuses),
     paused: data.paused,
     priority: data.priority,
     chapters,
@@ -131,8 +145,9 @@ async function createProject(tx: Db, actor: Actor, data: NewProject): Promise<vo
   if (projectId === undefined) throw new HiveError("conflict", `Project "${data.project}" already exists`);
 
   await tx.query(
-    "insert into statuses (project_id, position, name) select $1, n - 1, s from unnest($2::text[]) with ordinality as u(s, n)",
-    [projectId, data.statuses],
+    `insert into statuses (project_id, position, name, final)
+     select $1, n - 1, s, s = any($3::text[]) from unnest($2::text[]) with ordinality as u(s, n)`,
+    [projectId, data.statuses, data.final],
   );
 
   for (const chapter of data.chapters) {
@@ -145,9 +160,40 @@ async function createProject(tx: Db, actor: Actor, data: NewProject): Promise<vo
   }
 }
 
-/** Statuses and page counts are fixed once pages exist; equal values are accepted. */
+/**
+ * Refuses a chapter that work has started on. Its pages stay locked, so none can change until the
+ * call ends; a claim waits for the lock on the project.
+ */
+async function requireUntouched(tx: Db, chapterId: number, key: string): Promise<void> {
+  await tx.query("select 1 from pages where chapter_id = $1 for update", [chapterId]);
+  const rows = await tx.query<{ touched: boolean }>(
+    `select exists (select 1 from pages where chapter_id = $1 and (status <> 0 or batch_id is not null))
+         or exists (select 1 from attributes where chapter_id = $1 and page is not null) as touched`,
+    [chapterId],
+  );
+  if (rows[0]?.touched !== false) {
+    throw new HiveError(
+      "conflict",
+      `Chapter "${key}" has work on it: pages can change and the chapter can be deleted only while every page ` +
+        "is in the first status, not held and without attributes",
+    );
+  }
+}
+
+/** Adds or removes the last pages of an untouched chapter. */
+async function resizeChapter(tx: Db, chapterId: number, from: number, to: number): Promise<void> {
+  await tx.query("delete from pages where chapter_id = $1 and number > $2", [chapterId, to]);
+  await tx.query("insert into pages (chapter_id, number) select $1, g from generate_series($2::int, $3::int) g", [
+    chapterId,
+    from + 1,
+    to,
+  ]);
+  await tx.query("update chapters set page_count = $2 where id = $1", [chapterId, to]);
+}
+
+/** Statuses are fixed once pages exist; equal values are accepted. */
 async function changeProject(tx: Db, projectId: number, data: Definition): Promise<void> {
-  // Changes of one project run one after another, so two calls cannot both add a chapter.
+  // Changes of one project run one after another, so two calls cannot both add a chapter; claims wait too.
   await tx.query("select id from projects where id = $1 for no key update", [projectId]);
   const statuses = await tx.query<{ name: string }>(
     "select name from statuses where project_id = $1 order by position",
@@ -163,16 +209,30 @@ async function changeProject(tx: Db, projectId: number, data: Definition): Promi
   );
   const known = new Map(chapters.map((row) => [row.key, row]));
   const added: NewChapter[] = [];
+  let grown = 0;
   for (const chapter of data.chapters) {
     const stored = known.get(chapter.key);
     if (stored === undefined) {
       added.push(requireNewChapter(chapter));
+    } else if (chapter.delete === true) {
+      await requireUntouched(tx, stored.id, chapter.key);
+      await tx.query("delete from chapters where id = $1", [stored.id]);
+      known.delete(chapter.key);
     } else if (chapter.pages !== undefined && chapter.pages !== stored.page_count) {
-      throw invalid(`chapters.${chapter.key}.pages: the page count cannot change`);
+      await requireUntouched(tx, stored.id, chapter.key);
+      grown += Math.max(0, chapter.pages - stored.page_count);
+      await resizeChapter(tx, stored.id, stored.page_count, chapter.pages);
     }
   }
-  checkNewPages(added);
+  checkNewPages(added, grown);
 
+  if (data.final !== undefined) {
+    checkFinal(data.final, statuses.map((row) => row.name));
+    await tx.query("update statuses set final = name = any($2::text[]) where project_id = $1", [
+      projectId,
+      data.final,
+    ]);
+  }
   if (data.name !== undefined) {
     await tx.query("update projects set name = $2 where id = $1", [projectId, data.name]);
   }
@@ -224,6 +284,8 @@ async function otherOwnerEmail(tx: Db, actor: Actor, ownerId: string): Promise<s
 
 export const defineProject: DefineProject = async (db, actor, input): Promise<DefineResult> => {
   const data = parseOrInvalid(DefinitionSchema, input, "Project");
+  // A batch that ran out no longer counts as work on a chapter.
+  await expireBatches(db);
   return db.tx(async (tx): Promise<DefineResult> => {
     const existing = await tx.query<{ id: number; owner_id: string }>(
       "select id, owner_id from projects where key = $1",

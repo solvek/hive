@@ -64,7 +64,6 @@ interface ChapterRow {
   project: string;
   key: string;
   status: number | null; // the position of the asked status in this project
-  done: number | null; // pages at this position are finished and left out
 }
 
 /** The projects a claim may take from, locked so that a pause that is being saved is seen. */
@@ -99,19 +98,16 @@ interface Filter {
   chapter: string | null;
   ranges: string | null;
   status: string | null;
-  unfinished: boolean; // leave out pages in the last status of their project
+  unfinished: boolean; // leave out pages in a final status
   minPriority: number;
 }
 
 /** The chapters that have pages to give, in the order to try them. */
 async function candidates(db: Db, projects: number[], filter: Filter): Promise<ChapterRow[]> {
   return db.query<ChapterRow>(
-    `select id, project, key, status, done from (
-       select c.id, c.key, c.priority, p.key as project,
-         (select s.position from statuses s where s.project_id = p.id and s.name = $4) as status,
-         case when $5 then
-           (select nullif(max(s.position), 0) from statuses s where s.project_id = p.id)
-         end as done
+    `select id, project, key, status from (
+       select c.id, c.key, c.priority, p.id as project_id, p.key as project,
+         (select s.position from statuses s where s.project_id = p.id and s.name = $4) as status
        from chapters c join projects p on p.id = c.project_id
        where p.id = any($1::bigint[]) and ($2::text is null or c.key = $2) and c.priority >= $6
      ) c
@@ -120,7 +116,9 @@ async function candidates(db: Db, projects: number[], filter: Filter): Promise<C
        where pg.chapter_id = c.id and pg.batch_id is null
          and ($3::int4multirange is null or pg.number <@ $3::int4multirange)
          and (c.status is null or pg.status = c.status)
-         and (c.done is null or pg.status < c.done)
+         and not ($5::boolean and exists (
+           select 1 from statuses f where f.project_id = c.project_id and f.position = pg.status and f.final
+         ))
      )
      order by priority desc, project collate "C", key collate "C"`,
     [projects, filter.chapter, filter.ranges, filter.status, filter.unfinished, filter.minPriority],
@@ -160,11 +158,11 @@ async function firstStatus(db: Db, chapter: ChapterRow): Promise<{ position: num
      from pages p
      join chapters c on c.id = p.chapter_id
      join statuses s on s.project_id = c.project_id and s.position = p.status
-     where p.chapter_id = $1 and p.batch_id is null and ($2::smallint is null or p.status < $2::smallint)
+     where p.chapter_id = $1 and p.batch_id is null and not s.final
      order by p.number
      limit 1
      for update of p skip locked`,
-    [chapter.id, chapter.done],
+    [chapter.id],
   );
   return rows[0];
 }

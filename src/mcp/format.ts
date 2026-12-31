@@ -7,9 +7,14 @@ export function word(text: string): string {
   return /^[^\s"=]+$/.test(text) ? text : JSON.stringify(text);
 }
 
-/** "todo:2 done:1 (2 busy)", every status of the project in its order. */
-export function formatCounts(counts: Counts): string {
-  const parts = counts.byStatus.map((status) => `${word(status.name)}:${String(status.pages)}`);
+/**
+ * "todo:2 done:1 (2 busy)", the statuses of the project in its order. Statuses without pages are left
+ * out, unless all are asked for; then final ones are marked, as "done*:1".
+ */
+export function formatCounts(counts: Counts, all = false): string {
+  const parts = counts.byStatus
+    .filter((status) => all || status.pages > 0)
+    .map((status) => `${word(status.name)}${all && status.final ? "*" : ""}:${String(status.pages)}`);
   if (counts.busy > 0) parts.push(`(${String(counts.busy)} busy)`);
   return parts.join(" ");
 }
@@ -31,13 +36,14 @@ function priorityWord(priority: Priority): string | undefined {
   return priority === 0 ? "low" : "high";
 }
 
-export function formatProject(project: ProjectSummary): string {
+/** allStatuses: the line of a single project, which names every status. */
+export function formatProject(project: ProjectSummary, allStatuses = false): string {
   return join([
     project.key,
     word(project.name),
     priorityWord(project.priority),
     project.paused ? "paused" : undefined,
-    project.counts && `${String(project.counts.total)}p ${formatCounts(project.counts)}`,
+    project.counts && join([`${String(project.counts.total)}p`, formatCounts(project.counts, allStatuses)]),
     project.attrs && formatAttrs(project.attrs),
   ]);
 }

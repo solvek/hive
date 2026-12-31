@@ -133,10 +133,10 @@ describe("pages", () => {
 
   it("adds the counts of the chapter or of the project", async () => {
     expect((await callTool(handler, "pages", { ref: "book-aa", counts: true })).text).toBe(
-      'book-aa 100p new:20 "in work":0 done:80\n1-80 done\n81-100 new',
+      'book-aa 100p new:20 done:80\n1-80 done\n81-100 new',
     );
     expect((await callTool(handler, "pages", { ref: "book", counts: true, status: "done" })).text).toBe(
-      'book 104p new:24 "in work":0 done:80\nbook-aa-1-80 done',
+      'book 104p new:24 done:80\nbook-aa-1-80 done',
     );
   });
 

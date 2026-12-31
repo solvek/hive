@@ -44,7 +44,7 @@ Better Auth owns `user`, `session`, `account`, `verification` and the OAuth tabl
 | Table | Columns |
 | --- | --- |
 | `projects` | id, owner_id → user, key (unique), name, paused |
-| `statuses` | project_id, position, name |
+| `statuses` | project_id, position, name, final (pages in it are finished) |
 | `chapters` | id, project_id, key (unique in project), name, priority (0 low, 1 normal, 2 high), page_count |
 | `pages` | chapter_id, number, status (position), batch_id — primary key (chapter_id, number), indexes (chapter_id, status) and (batch_id) |
 | `batches` | id, chapter_id, user_id, ref, session_name, harness, version, session_attrs (jsonb), expires_at |
@@ -54,7 +54,7 @@ Counts are queried with the indexes; add a counter table only if a measured quer
 
 **Keys** match `[a-z0-9]{1,6}` (no dash: it is the separator). References: `proj`, `proj-ch`, `proj-ch-12`, `proj-ch-45-84,108,168-190`.
 
-**Claiming** is one transaction: insert the batch, then `UPDATE pages ... WHERE (chapter_id, number) IN (SELECT ... FOR UPDATE SKIP LOCKED)`, the range list passed as one `int4multirange`. Two agents can never take the same page. Chapters are tried by priority, then project and chapter key; without status and ranges the batch has one status, that of the first free unfinished page. No free pages or a paused project means no batch. The claim locks the project row `for share`, so a pause that is being saved stops it.
+**Claiming** is one transaction: insert the batch, then `UPDATE pages ... WHERE (chapter_id, number) IN (SELECT ... FOR UPDATE SKIP LOCKED)`, the range list passed as one `int4multirange`. Two agents can never take the same page. Chapters are tried by priority, then project and chapter key; without status and ranges the batch has one status, that of the first free unfinished page, and pages in final statuses are left out. No free pages or a paused project means no batch. The claim locks the project row `for share`, so a pause that is being saved stops it.
 
 **Batch references** end with the number of the claim, such as `proj-ch-1-8#17`: the same pages can be claimed again after expiry, and the agent that lost them must not keep or release the new claim. As a reference to pages the number is ignored.
 
@@ -67,10 +67,10 @@ Few tools, short descriptions, plain compact text instead of JSON. A test keeps 
 
 | Tool | Arguments | Does |
 | --- | --- | --- |
-| `list` | ref?, counts?, attrs? | projects; one project and its chapters; one chapter |
+| `list` | ref?, counts?, status?, attrs? | projects; one project and its chapters; one chapter |
 | `pages` | ref, status?, min_priority?, attrs?, counts?, limit? | pages of a chapter or batch |
-| `define` | project, name?, statuses?, chapters?, priority?, paused? | creates or changes a project and its chapters |
-| `set` | ref, attrs, status? | attributes and status of entities |
+| `define` | project, name?, statuses?, final?, chapters?, priority?, paused? | creates or changes a project and its chapters; resizes or deletes untouched chapters |
+| `set` | ref, attrs?, status?, or items | attributes and status of entities; up to 1000 changes in one all-or-nothing call |
 | `claim` | ref?, size or range, status?, min_priority?, session? | takes the next batch, returns its reference; no ref: any project of the user |
 | `keep` | batches | heartbeat |
 | `release` | batch, updates? | frees pages, optionally setting status and attributes per range |
@@ -114,7 +114,9 @@ The other way: connect Git in Vercel and delete `git` from `vercel.json`; then e
 ## Defaults where the brief is silent
 The owner can change any of them.
 - Project keys are unique across all users, so references are never ambiguous.
-- "Completed" means the last status. Agents may set any status, including an earlier one.
+- "Completed" means the final statuses of the project: the last status unless `define` names others. Agents may set any status, including an earlier one.
+- A chapter is untouched when every page is in the first status, no batch holds one and no page has attributes. Only then can its page count change or the chapter be deleted; notes on the chapter itself do not count.
+- Counts in MCP answers leave out statuses without pages; the line of one project names every status.
 - The priority shown for a project is the highest priority of its chapters.
 - Projects are created and edited through MCP; the web only deletes, pauses and changes priority.
 - A claim takes the free pages of the requested range; the answer lists what was taken.

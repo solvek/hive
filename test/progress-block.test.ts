@@ -19,9 +19,9 @@ const sample: Counts = {
   total: 10,
   busy: 3,
   byStatus: [
-    { name: "todo", pages: 2 },
-    { name: "review", pages: 3 },
-    { name: "done", pages: 5 },
+    { name: "todo", pages: 2, final: false },
+    { name: "review", pages: 3, final: false },
+    { name: "done", pages: 5, final: true },
   ],
 };
 

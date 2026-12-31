@@ -201,13 +201,11 @@ describe("defineProject on an existing project", () => {
     ["other statuses", { project: "book", name: "Renamed", statuses: ["todo"] }],
     ["the same statuses in another order", { project: "book", name: "Renamed", statuses: ["done", "todo"] }],
     [
-      "more pages in a known chapter",
-      { project: "book", name: "Renamed", chapters: [{ key: "ch1", pages: 4 }] },
+      "deleting a chapter that is not there",
+      { project: "book", name: "Renamed", chapters: [{ key: "ch3", delete: true }] },
     ],
-    [
-      "fewer pages in a known chapter",
-      { project: "book", name: "Renamed", chapters: [{ key: "ch2", pages: 1 }] },
-    ],
+    ["a final status that is none", { project: "book", name: "Renamed", final: ["lost"] }],
+    ["only final statuses", { project: "book", name: "Renamed", final: ["todo", "done"] }],
     ["a new chapter without pages", { project: "book", name: "Renamed", chapters: [{ key: "ch3" }] }],
   ];
 
@@ -338,5 +336,133 @@ describe("defineProject on an existing project", () => {
     await defineProject(db, owner, book);
     const result = await defineProject(db, owner, { project: "book", name: "Mine" });
     expect(result).toEqual({ otherOwnerEmail: null });
+  });
+});
+
+async function finalStatuses(db: TestDb): Promise<string[]> {
+  const rows = await db.query<{ name: string }>("select name from statuses where final order by position");
+  return rows.map((row) => row.name);
+}
+
+describe("final statuses", () => {
+  const statuses = ["todo", "duplicate", "done"];
+
+  it("is the last status of a new project unless named", async () => {
+    const db = await open("final_default");
+    await defineProject(db, owner, book);
+    expect(await finalStatuses(db)).toEqual(["done"]);
+  });
+
+  it("can be several, and can change on an existing project", async () => {
+    const db = await open("final_named");
+    await defineProject(db, owner, { ...book, statuses, final: ["duplicate", "done"] });
+    expect(await finalStatuses(db)).toEqual(["duplicate", "done"]);
+    await defineProject(db, owner, { project: "book", final: ["duplicate"] });
+    expect(await finalStatuses(db)).toEqual(["duplicate"]);
+    await defineProject(db, owner, { project: "book", name: "Renamed" });
+    expect(await finalStatuses(db)).toEqual(["duplicate"]);
+  });
+
+  it("is none for a project with one status", async () => {
+    const db = await open("final_single");
+    await defineProject(db, owner, { ...book, statuses: ["todo"] });
+    expect(await finalStatuses(db)).toEqual([]);
+  });
+});
+
+/** The sizes of the chapters, and whether the rows of pages agree. */
+async function sizes(db: TestDb): Promise<[string, number, number][]> {
+  const rows = await db.query<{ key: string; page_count: number; pages: number }>(
+    `select c.key, c.page_count, count(p.number)::int as pages
+     from chapters c left join pages p on p.chapter_id = c.id group by c.id order by c.key`,
+  );
+  return rows.map((row) => [row.key, row.page_count, row.pages]);
+}
+
+/** A batch on page 1 of ch1 that ends at the given SQL time. */
+async function hold(db: TestDb, expires: string): Promise<void> {
+  const rows = await db.query<{ id: number }>(
+    `insert into batches (chapter_id, user_id, ref, expires_at)
+     select id, 'owner', 'ref', ${expires} from chapters where key = 'ch1' returning id`,
+  );
+  await db.query(
+    "update pages set batch_id = $1 where number = 1 and chapter_id in (select id from chapters where key = 'ch1')",
+    [rows[0]?.id],
+  );
+}
+
+describe("untouched chapters", () => {
+  const resize = { project: "book", chapters: [{ key: "ch1", pages: 5 }] };
+  const remove = { project: "book", chapters: [{ key: "ch1", delete: true }] };
+  const ch1 = "(select id from chapters where key = 'ch1')";
+
+  it("get more or fewer pages", async () => {
+    const db = await open("untouched_resize");
+    await defineProject(db, owner, book);
+    await defineProject(db, owner, resize);
+    expect(await sizes(db)).toEqual([["ch1", 5, 5], ["ch2", 2, 2]]);
+    await defineProject(db, owner, { project: "book", chapters: [{ key: "ch1", pages: 1 }] });
+    expect(await sizes(db)).toEqual([["ch1", 1, 1], ["ch2", 2, 2]]);
+  });
+
+  it("are deleted with their notes, and the key can be used again", async () => {
+    const db = await open("untouched_delete");
+    await defineProject(db, owner, book);
+    await db.query(
+      `insert into attributes (project_id, chapter_id, name, value)
+       select project_id, id, 'source', 'x' from chapters where key = 'ch1'`,
+    );
+    await defineProject(db, owner, remove);
+    expect(await sizes(db)).toEqual([["ch2", 2, 2]]);
+    expect(await count(db, "attributes")).toBe(0);
+    await defineProject(db, owner, { project: "book", chapters: [{ key: "ch1", pages: 2 }] });
+    expect(await sizes(db)).toEqual([["ch1", 2, 2], ["ch2", 2, 2]]);
+  });
+
+  const worked: [string, string, (db: TestDb) => Promise<unknown>][] = [
+    ["a page in another status", "status", (db) => db.query(`update pages set status = 1 where chapter_id = ${ch1} and number = 2`)],
+    ["a held page", "held", (db) => hold(db, "now() + interval '1 hour'")],
+    [
+      "a page with attributes",
+      "attrs",
+      (db) =>
+        db.query(
+          `insert into attributes (project_id, chapter_id, page, name, value)
+           select project_id, id, 1, 'note', 'faded' from chapters where key = 'ch1'`,
+        ),
+    ],
+  ];
+
+  it.each(worked)("are no longer untouched with %s", async (_, name, work) => {
+    const db = await open(`untouched_${name}`);
+    await defineProject(db, owner, book);
+    await work(db);
+    for (const change of [resize, remove]) {
+      const error = await failure(defineProject(db, owner, { ...change, name: "Renamed" }));
+      expect(error.code).toBe("conflict");
+    }
+    expect(await sizes(db)).toEqual([["ch1", 3, 3], ["ch2", 2, 2]]);
+    expect(await db.query("select name from projects")).toEqual([{ name: "The Book" }]);
+  });
+
+  it("do not count a batch that has run out", async () => {
+    const db = await open("untouched_expired");
+    await defineProject(db, owner, book);
+    await hold(db, "now() - interval '1 minute'");
+    await defineProject(db, owner, remove);
+    expect(await sizes(db)).toEqual([["ch2", 2, 2]]);
+  });
+
+  it("grow within the page limit of one call", async () => {
+    const db = await open("untouched_limit");
+    await defineProject(db, owner, book);
+    const error = await failure(
+      defineProject(db, owner, {
+        project: "book",
+        chapters: [{ key: "ch1", pages: 100_000 }, { key: "ch3", pages: 10 }],
+      }),
+    );
+    expect(error.code).toBe("invalid");
+    expect(await sizes(db)).toEqual([["ch1", 3, 3], ["ch2", 2, 2]]);
   });
 });

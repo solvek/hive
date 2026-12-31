@@ -7,8 +7,9 @@ import type { ToolDef } from "../contract.js";
 const ChapterInput = z.object({
   key: z.string().describe("1 to 6 lowercase letters or digits"),
   name: z.string().optional(),
-  pages: PageSchema.optional().describe("page count, required for a new chapter, fixed afterwards"),
+  pages: PageSchema.optional().describe("page count; required for a new chapter"),
   priority: PrioritySchema.optional().describe("0 low, 1 normal, 2 high"),
+  delete: z.boolean().optional().describe("remove the chapter"),
 });
 
 const input = z.object({
@@ -18,6 +19,10 @@ const input = z.object({
     .array(z.string())
     .optional()
     .describe("required when the project is new; fixed once pages exist"),
+  final: z
+    .array(z.string())
+    .optional()
+    .describe("statuses that mean finished, such as done and duplicate; the last one by default"),
   paused: z.boolean().optional(),
   priority: PrioritySchema.optional().describe("0 low, 1 normal, 2 high; sets all chapters"),
   chapters: z.array(ChapterInput).optional(),
@@ -32,6 +37,7 @@ function chapterDefinition(chapter: z.infer<typeof ChapterInput>): ChapterDefini
   if (chapter.name !== undefined) data.name = chapter.name;
   if (chapter.pages !== undefined) data.pages = chapter.pages;
   if (chapter.priority !== undefined) data.priority = chapter.priority;
+  if (chapter.delete !== undefined) data.delete = chapter.delete;
   return data;
 }
 
@@ -39,6 +45,7 @@ function definition(args: Args): ProjectDefinition {
   const data: ProjectDefinition = { project: args.project };
   if (args.name !== undefined) data.name = args.name;
   if (args.statuses !== undefined) data.statuses = args.statuses;
+  if (args.final !== undefined) data.final = args.final;
   if (args.paused !== undefined) data.paused = args.paused;
   if (args.priority !== undefined) data.priority = args.priority;
   if (args.chapters !== undefined) data.chapters = args.chapters.map(chapterDefinition);
@@ -47,7 +54,8 @@ function definition(args: Args): ProjectDefinition {
 
 export const define: ToolDef<typeof input.shape> = {
   name: "define",
-  description: "Creates a project, or changes one of yours: name, paused, priority and chapters.",
+  description:
+    "Creates a project, or changes one of yours: name, paused, priority, final statuses and chapters. Page counts change and chapters are deleted only while untouched.",
   input,
   run: async (args, { db, actor }) => {
     const result = await defineProject(db, actor, definition(args));

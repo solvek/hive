@@ -12,6 +12,7 @@ import type {
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
 import { pickAttrs } from "./attrs.js";
+import { statusPosition } from "./common.js";
 import type { CountProjects, GetProject, ListChapters, ListProjects, ReadOptions } from "./contract.js";
 import { expireBatches } from "./work.js";
 
@@ -37,6 +38,7 @@ interface StatusRow {
   project_id: number;
   position: number;
   name: string;
+  final: boolean;
 }
 
 /** Pages of one chapter in one status; busy counts those that belong to a batch. */
@@ -58,6 +60,7 @@ interface AttrRow {
 interface StatusName {
   position: number;
   name: string;
+  final: boolean;
 }
 
 interface CountData {
@@ -94,7 +97,7 @@ function group<T>(items: readonly T[], keyOf: (item: T) => number | null): Map<n
 /** chapterId: count only the pages of that chapter. */
 async function loadCounts(db: Db, projectIds: number[], chapterId?: number): Promise<CountData> {
   const statusRows = await db.query<StatusRow>(
-    "select project_id, position, name from statuses where project_id = any($1) order by project_id, position",
+    "select project_id, position, name, final from statuses where project_id = any($1) order by project_id, position",
     [projectIds],
   );
   const cells = await db.query<CellRow>(
@@ -117,9 +120,9 @@ function countsOf(statuses: StatusName[], cells: CellRow[]): Counts {
   const parts = cells.map((cell) => ({
     total: cell.total,
     busy: cell.busy,
-    byStatus: [{ name: names.get(cell.status) ?? "", pages: cell.total }],
+    byStatus: [{ name: names.get(cell.status) ?? "", pages: cell.total, final: false }],
   }));
-  return sumCounts(parts, statuses.map((status) => status.name));
+  return sumCounts(parts, statuses);
 }
 
 /** Attributes of the projects and their chapters; with chapterId, only those of that chapter. */
@@ -207,10 +210,13 @@ export const getProject: GetProject = async (db, actor, project, options) => {
 export const listChapters: ListChapters = async (db, actor, project, options) => {
   await expireBatches(db);
   const access = await findProject(db, actor, project);
+  const status = options.status === undefined ? null : await statusPosition(db, access.id, options.status);
   const chapters = await db.query<ChapterRow>(
-    `select id, project_id, key, name, priority, page_count from chapters
-     where project_id = $1 and ($2::text is null or key = $2) order by key`,
-    [access.id, options.chapter ?? null],
+    `select id, project_id, key, name, priority, page_count from chapters c
+     where project_id = $1 and ($2::text is null or key = $2)
+       and ($3::smallint is null or exists (select 1 from pages p where p.chapter_id = c.id and p.status = $3))
+     order by key`,
+    [access.id, options.chapter ?? null, status],
   );
   // With a chapter named, counts and attributes are read for it alone.
   const only = options.chapter === undefined ? undefined : chapters[0];

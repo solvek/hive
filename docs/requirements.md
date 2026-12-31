@@ -65,6 +65,10 @@ Optimized both for agents and for the web interface:
    - the agent releases the range and may change attributes and statuses of the pages.
 3. Batches in work are a separate table.
 4. An agent can take the next batch in one call without naming a project: by the kind of work (the status of the pages), higher priority first; paused projects give nothing.
+5. A project may mark several statuses as final (finished); pages in them are not given out as new work.
+6. An agent can set statuses and attributes of many chapters or ranges in one call.
+7. Chapters can be filtered by status.
+8. A chapter nobody has worked on can be deleted or get another page count.
 
 ## Monitoring
 **Project list:** code and name, priority, overall progress (total pages; pages in work and %; pages in each status and %; a progress bar of completed pages with %). A click opens the project.

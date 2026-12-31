@@ -90,8 +90,8 @@ describe("list", () => {
   it("shows projects with counts and attributes", async () => {
     expect((await callTool(handler, "list", { counts: true, attrs: "*" })).text).toBe(
       [
-        "bare Bare paused 0p new:0",
-        'scan "Old scans" high 5p new:4 "in work":0 done:1 lang=uk',
+        "bare Bare paused 0p",
+        'scan "Old scans" high 5p new:4 done:1 lang=uk',
       ].join("\n"),
     );
   });
@@ -99,9 +99,9 @@ describe("list", () => {
   it("shows a project and its chapters", async () => {
     expect((await callTool(handler, "list", { ref: "scan", counts: true, attrs: "*" })).text).toBe(
       [
-        'scan "Old scans" high 5p new:4 "in work":0 done:1 lang=uk',
-        'scan-f12 3p new:2 "in work":0 done:1 source="book one\\nbook two"',
-        'scan-f13 Births high 2p new:2 "in work":0 done:0',
+        'scan "Old scans" high 5p new:4 "in work":0 done*:1 lang=uk',
+        'scan-f12 3p new:2 done:1 source="book one\\nbook two"',
+        'scan-f13 Births high 2p new:2',
       ].join("\n"),
     );
   });
@@ -110,6 +110,17 @@ describe("list", () => {
     const { text } = await callTool(handler, "list", { ref: "scan", attrs: ["lang"] });
     expect(text.split("\n")[0]).toBe('scan "Old scans" high lang=uk');
     expect(text).not.toContain("bare");
+  });
+
+  it("shows only the chapters with pages in a status", async () => {
+    const { text } = await callTool(handler, "list", { ref: "scan", status: "done" });
+    expect(text.split("\n")).toEqual(['scan "Old scans" high', "scan-f12 3p"]);
+    expect((await callTool(handler, "list", { ref: "scan-f13", status: "done", counts: true })).text).toBe(
+      "no chapters",
+    );
+    expect((await callTool(handler, "list", { ref: "scan-f99", status: "done" })).isError).toBe(true);
+    expect((await callTool(handler, "list", { status: "done" })).isError).toBe(true);
+    expect((await callTool(handler, "list", { ref: "scan", status: "lost" })).isError).toBe(true);
   });
 
   it("shows one chapter, with names of attributes only", async () => {

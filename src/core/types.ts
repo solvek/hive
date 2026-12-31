@@ -21,6 +21,7 @@ export type Attrs = Record<string, string | null>; // value null: not asked for 
 export interface StatusCount {
   name: string;
   pages: number;
+  final: boolean; // the status means finished
 }
 export interface Counts {
   total: number;

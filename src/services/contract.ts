@@ -21,9 +21,12 @@ export interface ProjectDefinition {
   project: string;
   name?: string; // required when the project is new
   statuses?: string[]; // required when new; cannot change once pages exist
+  final?: string[]; // the statuses that mean finished; a new project defaults to the last one
   paused?: boolean;
   priority?: Priority; // sets all chapters
-  chapters?: { key: string; name?: string; pages?: number; priority?: Priority }[]; // pages required when new, then fixed
+  // pages required when new. Changing pages and delete work only on an untouched chapter: every page in
+  // the first status, none held by a batch, none with attributes.
+  chapters?: { key: string; name?: string; pages?: number; priority?: Priority; delete?: boolean }[];
 }
 
 /** otherOwnerEmail is set when an admin changed a project that another user owns. */
@@ -36,8 +39,8 @@ export type ListProjects = (db: Db, actor: Actor, options: ReadOptions & { owner
 export type GetProject = (db: Db, actor: Actor, project: string, options: ReadOptions) => Promise<ProjectSummary>;
 /** Number of projects of each owner who has any, by user id; admin only. */
 export type CountProjects = (db: Db, actor: Actor) => Promise<Map<string, number>>;
-/** chapter: only that one, without reading the others; an empty list when there is none. */
-export type ListChapters = (db: Db, actor: Actor, project: string, options: ReadOptions & { chapter?: string }) => Promise<ChapterSummary[]>;
+/** chapter: only that one; status: only chapters with a page in it. An empty list when none matches. */
+export type ListChapters = (db: Db, actor: Actor, project: string, options: ReadOptions & { chapter?: string; status?: string }) => Promise<ChapterSummary[]>;
 export type DeleteProject = (db: Db, actor: Actor, project: string) => Promise<void>;
 export type SetPaused = (db: Db, actor: Actor, project: string, paused: boolean) => Promise<void>;
 /** chapter omitted: all chapters of the project. */
@@ -57,6 +60,18 @@ export type GetAttrs = (db: Db, actor: Actor, ref: Ref, query: AttrQuery) => Pro
 /** null removes the attribute. A ref with ranges writes to every page of them. */
 export type SetAttrs = (db: Db, actor: Actor, ref: Ref, attrs: Record<string, string | null>) => Promise<void>;
 export type SetStatus = (db: Db, actor: Actor, ref: Ref, status: string) => Promise<number>; // pages changed
+
+/** One change of a ref: its status (of pages), its attributes, or both. */
+export interface Change {
+  ref: Ref;
+  status?: string;
+  attrs?: Record<string, string | null>;
+}
+/**
+ * All the changes or none. Returns for each the pages whose status changed, or without a status the
+ * pages the ref names.
+ */
+export type ApplyChanges = (db: Db, actor: Actor, changes: Change[]) => Promise<number[]>;
 
 export interface ClaimRequest {
   ref?: Ref; // project, chapter or ranges; absent: any project of the actor that is not paused

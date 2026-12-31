@@ -54,7 +54,7 @@ async function blocked(statement: string): Promise<void> {
 
 it("exports every service", () => {
   expect(Object.keys(services).sort()).toEqual([
-    "claim", "countProjects", "defineProject", "deleteProject", "expireBatches", "findProject", "getAttrs", "getProject",
+    "applyChanges", "claim", "countProjects", "defineProject", "deleteProject", "expireBatches", "findProject", "getAttrs", "getProject",
     "keep", "listChapters", "listPages", "listProjects", "release", "setAttrs", "setPaused",
     "setPriority", "setStatus",
   ]);

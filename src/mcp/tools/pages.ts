@@ -38,7 +38,7 @@ async function scopeLine(db: Db, actor: Actor, target: Ref, counts: boolean): Pr
   if (!counts) return undefined;
   const total = sumCounts(scope.flatMap((chapter) => (chapter.counts ? [chapter.counts] : [])));
   const name = "chapter" in target ? `${target.project}-${target.chapter}` : target.project;
-  return `${name} ${String(total.total)}p ${formatCounts(total)}`;
+  return `${name} ${String(total.total)}p ${formatCounts(total)}`.trimEnd();
 }
 
 /** Runs of each chapter; a project ref names the chapter in front of every run. */
