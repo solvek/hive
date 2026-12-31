@@ -9,6 +9,14 @@ export type TestDb = Db & { close(): Promise<void> };
 let shared: Promise<pg.Client> | undefined;
 /** By schema: settles when the database is closed. A session lock alone would not stop this process. */
 const open = new Map<string, Promise<void>>();
+/** pg takes one query at a time on a connection, and every open database shares one. */
+let queue: Promise<unknown> = Promise.resolve();
+
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const next = queue.then(run);
+  queue = next.catch(() => undefined);
+  return next;
+}
 
 async function connect(url: string): Promise<pg.Client> {
   const client = new pg.Client({ connectionString: url });
@@ -26,15 +34,14 @@ async function acquire(url: string, schema: string): Promise<() => Promise<void>
   const client = await connection;
   // Polling: a blocking wait would also block the unlocks that go through the same connection.
   for (;;) {
-    const { rows } = await client.query<{ locked: boolean }>(
-      "select pg_try_advisory_lock(hashtext($1)) as locked",
-      [schema],
+    const { rows } = await inTurn(() =>
+      client.query<{ locked: boolean }>("select pg_try_advisory_lock(hashtext($1)) as locked", [schema]),
     );
     if (rows[0]?.locked === true) break;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   return async () => {
-    await client.query("select pg_advisory_unlock(hashtext($1))", [schema]);
+    await inTurn(() => client.query("select pg_advisory_unlock(hashtext($1))", [schema]));
     open.delete(schema);
     done();
     if (open.size === 0 && shared === connection) {

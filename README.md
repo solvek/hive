@@ -20,7 +20,7 @@ Production runs on Vercel with a Supabase (PostgreSQL) database at the owner's d
 
 ## Develop
 
-Node.js 24 and pnpm (`corepack enable`):
+Node.js 26 and pnpm (`npm install --global pnpm@10.28.0`):
 
 ```sh
 pnpm install

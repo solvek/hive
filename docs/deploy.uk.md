@@ -8,7 +8,7 @@
 
 ## 0. Перед початком
 - [ ] Код є в `main`: застосунок і `.github/workflows/release.yml` для релізу за тегом (частина 6).
-- [ ] На комп'ютері: Git, Node.js 24, виконано `corepack enable` (для pnpm).
+- [ ] На комп'ютері: Git, Node.js 26, pnpm (`npm install --global pnpm@10.28.0`).
 - [ ] Облікові записи: GitHub (власник `solvek/hive`), Supabase, Vercel і той Cloudflare, де лежить домен.
 
 ```sh

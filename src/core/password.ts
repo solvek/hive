@@ -6,7 +6,7 @@ const LIMIT = 256 - (256 % ALPHABET.length);
 
 /** Makes a random 16-character password without modulo bias. */
 export function generatePassword(
-  random: (bytes: Uint8Array) => void = (bytes) => crypto.getRandomValues(bytes),
+  random: (bytes: Uint8Array<ArrayBuffer>) => void = (bytes) => crypto.getRandomValues(bytes),
 ): string {
   let password = "";
   const buffer = new Uint8Array(LENGTH);
