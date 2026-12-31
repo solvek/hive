@@ -41,7 +41,7 @@ const claimInput = z.object({
   ref: z
     .string()
     .describe('"proj" (any chapter, highest priority first), "proj-ch" or "proj-ch-4,10-25" for given pages'),
-  size: z.number().int().min(1).optional().describe("how many free pages; 10 by default, all free ones for ranges"),
+  size: z.number().int().min(1).optional().describe("how many free pages; 10 by default, or all free pages of the given ranges"),
   status: z.string().optional().describe("only free pages in this status"),
   min_priority: z
     .enum(["low", "normal", "high"])
@@ -52,7 +52,7 @@ const claimInput = z.object({
 
 export const claimTool: ToolDef<typeof claimInput.shape> = {
   name: "claim",
-  description: "Takes free pages into work for an hour; answers the batch reference to keep and release.",
+  description: "Takes free pages into work for an hour; answers with the batch reference for keep and release.",
   input: claimInput,
   run: async ({ ref, size, status, min_priority, session }, context) => {
     const request: ClaimRequest = {
@@ -75,7 +75,7 @@ const keepInput = z.object({
 
 export const keepTool: ToolDef<typeof keepInput.shape> = {
   name: "keep",
-  description: "Extends your batches by an hour; answers ok, or the batches that have expired.",
+  description: "Gives your batches another hour from now; answers ok, or lists the expired ones.",
   input: keepInput,
   run: async ({ batches }, { db, actor }) => {
     const { expired } = await keepBatches(db, actor, batches);
@@ -103,7 +103,7 @@ const releaseInput = z.object({
         attrs: z
           .record(z.string(), z.string().nullable())
           .optional()
-          .describe("attribute values; null removes the attribute"),
+          .describe("short notes by name; null removes one"),
       }),
     )
     .optional()

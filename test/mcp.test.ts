@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { Actor } from "../src/core/types.js";
 import type { ToolContext } from "../src/mcp/contract.js";
+import { INSTRUCTIONS } from "../src/mcp/instructions.js";
 import { mcpHandler } from "../src/mcp/server.js";
 import { entry } from "../src/mcp/tools/index.js";
 import { defineProject } from "../src/services/define.js";
@@ -60,6 +61,24 @@ describe.each(ERAS)("a %s client", (era) => {
       'bare Bare paused\nscan "Old scans" high',
     );
   });
+});
+
+it("tells a 2026-07-28 client the instructions when it discovers the server", async () => {
+  const result = await rpc(handler, "2026-07-28", "server/discover");
+  expect(result.instructions).toBe(INSTRUCTIONS);
+});
+
+it("tells a 2025-11-25 client the instructions when it initializes", async () => {
+  const result = await rpc(handler, "2025-11-25", "initialize", {
+    protocolVersion: "2025-11-25",
+    capabilities: {},
+    clientInfo: { name: "test-harness", version: "9.8.7" },
+  });
+  expect(result.instructions).toBe(INSTRUCTIONS);
+});
+
+it("keeps the instructions under 2000 characters", () => {
+  expect(INSTRUCTIONS.length).toBeLessThan(2000);
 });
 
 it("keeps the whole tools/list answer under 8000 characters", async () => {

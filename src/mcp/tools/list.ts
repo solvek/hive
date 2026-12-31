@@ -12,7 +12,7 @@ const input = z.object({
   attrs: z
     .union([z.literal("*"), z.literal("?"), z.array(z.string())])
     .optional()
-    .describe('attribute names, "*" for all with values, "?" for names only'),
+    .describe('attributes to show: listed names, "*" all with values, "?" names only'),
 });
 
 export const list: ToolDef<typeof input.shape> = {

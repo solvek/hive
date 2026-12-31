@@ -12,6 +12,10 @@
 - `context.client` holds what is known about the calling client; 2025-era clients may send nothing.
 - Keep `description` to one or two short sentences: a test limits `tools/list` to 8000 characters.
 
+## Server instructions
+`src/mcp/instructions.ts`: what holds for all tools together (the work loop, how to write attributes). Change it with
+the behaviour it describes, say nothing a tool schema already says, and keep it under 2,000 characters (a test).
+
 ## Test a tool
 `test/helpers/mcp.ts` sends real requests, no network needed:
 

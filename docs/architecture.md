@@ -63,7 +63,7 @@ Counts are queried with the indexes; add a counter table only if a measured quer
 **Expiry:** a batch lives 60 minutes from the last `keep`. Expired batches are freed by one indexed statement before claims and reads; no scheduled job. The daily cron call removes expired sessions, tokens and rate limit rows, and clients nobody has consented to within a day.
 
 ## MCP
-Few tools, short descriptions, plain compact text instead of JSON. A test keeps the whole `tools/list` answer under 8,000 characters.
+Few tools, short descriptions, plain compact text instead of JSON. A test keeps the whole `tools/list` answer under 8,000 characters. The server instructions (`src/mcp/instructions.ts`) tell an agent the work loop and how to write short attributes; a test keeps them under 2,000 characters.
 
 | Tool | Arguments | Does |
 | --- | --- | --- |

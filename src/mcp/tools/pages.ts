@@ -21,7 +21,7 @@ const input = z.object({
   attrs: z
     .union([z.literal("*"), z.literal("?"), z.array(z.string())])
     .optional()
-    .describe('attribute names, "*" for all with values, "?" for names only'),
+    .describe('attributes to show: listed names, "*" all with values, "?" names only'),
   counts: z.boolean().optional().describe("first line: pages and pages per status of the chapter or project"),
   limit: z.number().int().min(1).max(5000).optional().describe("at most this many pages; 500 by default"),
 });

@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 import { HiveError } from "../core/errors.js";
 import type { ToolContext, ToolDef } from "./contract.js";
+import { INSTRUCTIONS } from "./instructions.js";
 import { tools, type ToolEntry } from "./tools/index.js";
 
 /** Builds the context of one HTTP request; it may read the headers, not the body. */
@@ -62,7 +63,7 @@ export function mcpHandler(
   const handler = createMcpHandler(async ({ requestInfo }) => {
     if (requestInfo === undefined) throw new Error("MCP is served over HTTP only");
     const context = await getContext(requestInfo);
-    const server = new McpServer({ name: "hive", version: "1.0.0" });
+    const server = new McpServer({ name: "hive", version: "1.0.0" }, { instructions: INSTRUCTIONS });
     for (const each of entries) {
       each((tool) => {
         register(server, tool, context);

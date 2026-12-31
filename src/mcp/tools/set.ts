@@ -12,7 +12,7 @@ const input = z.object({
   attrs: z
     .record(z.string(), z.string().nullable())
     .optional()
-    .describe("attribute values; null removes the attribute"),
+    .describe("short notes by name; null removes one"),
   status: z.string().optional().describe("needs a chapter or pages ref"),
 });
 
@@ -24,7 +24,7 @@ function pageCount(ref: Ref): number {
 
 export const set: ToolDef<typeof input.shape> = {
   name: "set",
-  description: "Sets attributes of a project, chapter or pages, or the status of chapter or pages.",
+  description: "Sets attributes of a project, chapter or pages, or the status of a chapter or pages.",
   input,
   run: async ({ ref, attrs, status }, { db, actor }) => {
     const target = parseRef(ref);
