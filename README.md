@@ -14,6 +14,10 @@ It runs on the free plans of Vercel and Supabase (PostgreSQL).
 - [Running the plan as a Claude project](docs/claude-project.md)
 - [Deploying, step by step](docs/deploy.md), [українською](docs/deploy.uk.md)
 
+## Deploy
+
+Production runs on Vercel with a Supabase (PostgreSQL) database at the owner's domain. The steps, the accounts and the secrets are in [docs/deploy.md](docs/deploy.md). A release is a tag `v*`: `.github/workflows/release.yml` checks the code, applies the migrations and deploys.
+
 ## Develop
 
 Node.js 22 or newer and pnpm (`corepack enable`):

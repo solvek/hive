@@ -4,10 +4,10 @@
 
 For the owner. About 30 to 40 minutes. Placeholders such as `<domain>` stand for your values; never commit real ones.
 
-Checked against the vendors' documentation on 2026-12-31. A step marked **†** could not be checked (a button may be named differently). Nobody has deployed Hive yet.
+Checked on 2026-12-31 against the code on `main` and the sources of the libraries in `pnpm-lock.yaml` (for example, how `pg` reads `sslmode`). The pages of Vercel and Supabase could not be read from the build environment, so a step marked **†** is unverified: a button may be named differently. Nobody has deployed Hive yet.
 
 ## 0. Before you start
-- [ ] The application is ready. Releasing by tag (part 6) also needs `.github/workflows/release.yml` (task T32).
+- [ ] The code is on `main`: the application and `.github/workflows/release.yml` for releasing by tag (part 6).
 - [ ] On your computer: Git, Node.js 22 or newer, `corepack enable` for pnpm.
 - [ ] Accounts: GitHub (owner of `solvek/hive`), Supabase, Vercel, the Cloudflare account that holds the domain.
 
@@ -74,7 +74,7 @@ In Supabase, **Table Editor** now shows `projects`, `pages`, `user` and the othe
 2. Create the project from your computer. Do **not** import the repository in the web interface: releases go through GitHub (part 6), and a connected repository is not needed.
 
 ```sh
-npm install --global vercel
+npm install --global vercel@69.12.0
 vercel login
 vercel link          # answer: set up, your account, create a new project named hive, directory ./
 cat .vercel/project.json   # keep orgId and projectId for part 6
@@ -105,7 +105,7 @@ cat .vercel/project.json   # keep orgId and projectId for part 6
 5. Back in Vercel wait until the domain shows as valid. The certificate is issued automatically.
 
 ## 6. Release
-`vercel.json` turns automatic deployment of `main` off, because the agents push straight to `main`. The site changes only when you push a tag `v*`; the workflow from task T32 checks the code, applies migrations and deploys.
+`vercel.json` turns automatic deployment of `main` off, because the agents push straight to `main`. The site changes only when you push a tag `v*`; `.github/workflows/release.yml` checks the code, applies migrations and deploys.
 
 1. Make a token: https://vercel.com/account/tokens **†** → **Create**. Copy it now.
 2. Open https://github.com/solvek/hive/settings/secrets/actions **†** → **New repository secret**, four times:
@@ -126,7 +126,6 @@ git push origin v0.1.0
 ```
 4. Watch https://github.com/solvek/hive/actions. The last step prints the address of the deployment. Next releases: `v0.1.1`, `v0.2.0` and so on.
 
-Before T32 is done you can deploy by hand: `vercel deploy --prod`.
 
 ## 7. Check that it works
 - [ ] `https://<domain>` opens and leads to the sign-in page.
