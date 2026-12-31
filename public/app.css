@@ -146,6 +146,28 @@ button[type="submit"]:not(.plain) {
   border-color: var(--accent);
 }
 
+/* Forms with typed fields: each label stands above its field, so the fields start and end at the
+   same place whatever the length of the words, on a narrow screen too. */
+.fields {
+  max-width: 22rem;
+}
+
+.fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.fields input:not([type="hidden"]) {
+  width: 100%;
+  font: inherit;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.35rem 0.5rem;
+}
+
 /* Content */
 main {
   max-width: 70rem;
@@ -240,6 +262,35 @@ main table.attributes td {
 
 .copy code {
   overflow-wrap: anywhere;
+}
+
+.copy button {
+  display: inline-flex;
+  padding: 0.4rem;
+}
+
+.copy svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.copy .icon-done,
+.copy .done .icon-copy {
+  display: none;
+}
+
+.copy .done .icon-done {
+  display: block;
+}
+
+.copy .copied {
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 /* A long value, collapsed until its [data-expand] button (a sibling, outside the box) is pressed. */

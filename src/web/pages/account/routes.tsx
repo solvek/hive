@@ -43,7 +43,7 @@ function LoginPage({ view, oauthQuery, error }: LoginPageProps) {
           {words[error]}
         </p>
       )}
-      <form method="post" action={LOGIN_PATH}>
+      <form method="post" action={LOGIN_PATH} class="fields">
         {oauthQuery !== undefined && <input type="hidden" name="oauth_query" value={oauthQuery} />}
         <p>
           <label>
@@ -83,7 +83,7 @@ function AccountPage({ view, mcpUrl, error, changed = false }: AccountPageProps)
       <p>{words.mcpHint}</p>
       <CopyField view={view} value={mcpUrl} />
       <h2>{words.passwordTitle}</h2>
-      <form method="post" action={NAV_PATHS.account}>
+      <form method="post" action={NAV_PATHS.account} class="fields">
         <p>
           <label>
             {words.current}{" "}

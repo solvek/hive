@@ -5,9 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 const script = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 
 class Element {
-  textContent = "Copy";
+  classes = new Set<string>();
+  classList = {
+    add: (name: string) => this.classes.add(name),
+    remove: (name: string) => this.classes.delete(name),
+  };
   dataset: Record<string, string> = { copy: "https://example.org/mcp", copied: "Copied" };
   previousElementSibling = {};
+  nextElementSibling = { textContent: "" };
   closest(selector: string): Element | null {
     return selector === "[data-copy]" ? this : null;
   }
@@ -30,7 +35,9 @@ function press(clipboard: { writeText: (text: string) => Promise<void> } | undef
       getSelection: () => ({ removeAllRanges: () => undefined, addRange: () => undefined }),
       setTimeout: (run: () => void) => {
         later = run;
+        return 1;
       },
+      clearTimeout: () => undefined,
     },
   });
   listeners.get("click")?.({ target: button });
@@ -38,13 +45,17 @@ function press(clipboard: { writeText: (text: string) => Promise<void> } | undef
 }
 
 describe("copy button", () => {
-  it("copies the value, says so and then shows its label again", async () => {
+  it("copies the value, shows that it did and then goes back", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     const { button, restore } = press({ writeText });
     expect(writeText).toHaveBeenCalledWith("https://example.org/mcp");
-    await vi.waitFor(() => { expect(button.textContent).toBe("Copied"); });
+    await vi.waitFor(() => {
+      expect(button.nextElementSibling.textContent).toBe("Copied");
+    });
+    expect([...button.classes]).toEqual(["done"]);
     restore();
-    expect(button.textContent).toBe("Copy");
+    expect([...button.classes]).toEqual([]);
+    expect(button.nextElementSibling.textContent).toBe("");
   });
 
   it("selects the value when the browser has no clipboard", () => {

@@ -188,7 +188,7 @@ describe("change password", () => {
       expect(html).toContain(`<code>${APP_URL}/mcp</code>`);
       expect(html).toContain(`data-copy="${APP_URL}/mcp"`);
       expect(html).toContain(accountWords[code].mcpTitle);
-      expect(html).toContain(`>${copyWords[code].copy}</button>`);
+      expect(html).toContain(`aria-label="${copyWords[code].copy}" title="${copyWords[code].copy}"`);
     }
     lang = "en";
   });

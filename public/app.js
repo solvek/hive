@@ -1,8 +1,9 @@
 // Hive client script. No libraries.
 // - <select data-cookie="theme|lang">: writes the cookie; a theme applies at once, a language reloads the page.
 // - <form data-confirm="question">: asks before the form is sent.
-// - <button data-copy="text" data-copied="label">: copies the text; where the browser cannot, it
-//   selects the value beside the button so it can be copied by hand.
+// - <button data-copy="text" data-copied="label">: copies the text, then gets the class "done" and
+//   the label is written into the element after it; where the browser cannot copy, it selects the
+//   value before the button so it can be copied by hand.
 // - [data-expand] button: toggles the "expanded" class of the [data-expandable] element in its parent.
 //   Keep the button beside the value, not inside it: the value is clipped while collapsed.
 (function () {
@@ -35,12 +36,16 @@
       return;
     }
     clipboard.writeText(value).then(function () {
-      var label = button.dataset.label || button.textContent;
-      button.dataset.label = label;
-      button.textContent = button.dataset.copied;
-      win.setTimeout(function () {
-        button.textContent = label;
-      }, 2000);
+      var status = button.nextElementSibling;
+      button.classList.add("done");
+      status.textContent = button.dataset.copied;
+      win.clearTimeout(Number(button.dataset.timer));
+      button.dataset.timer = String(
+        win.setTimeout(function () {
+          button.classList.remove("done");
+          status.textContent = "";
+        }, 2000),
+      );
     }, fallback);
   }
 

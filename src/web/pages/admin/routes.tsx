@@ -82,7 +82,7 @@ function UsersPage({ view, users, error, notice }: UsersPageProps) {
         </p>
       )}
       <h2>{words.add}</h2>
-      <form method="post" action={`${NAV_PATHS.users}/users`}>
+      <form method="post" action={`${NAV_PATHS.users}/users`} class="fields">
         <p>
           <label>
             {words.email} <input type="email" name="email" autocomplete="off" required />
