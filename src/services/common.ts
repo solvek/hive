@@ -6,6 +6,21 @@ import type { Db } from "../db/contract.js";
 
 /** The most pages a chapter can have, so also the highest page number. */
 export const MAX_PAGE = 100000;
+/** The most new pages one define call may add, over all its new chapters. */
+export const MAX_NEW_PAGES = 100000;
+/** The longest project, chapter, status or attribute name, in characters. */
+export const MAX_NAME_LENGTH = 200;
+/** The longest attribute value, in characters. */
+export const MAX_VALUE_LENGTH = 10000;
+/** The most attribute names one setAttrs call may change. */
+export const MAX_NAMES_PER_CALL = 50;
+/** The most characters one setAttrs call may write, counting every page of the target. */
+export const MAX_WRITE_VOLUME = 5000000;
+
+export const NO_NUL_MESSAGE = "must not contain a NUL character";
+export function hasNoNul(text: string): boolean {
+  return !text.includes("\u0000");
+}
 
 export const PrioritySchema = z.union([z.literal(0), z.literal(1), z.literal(2)]);
 export const PageSchema = z.number().int().min(1).max(MAX_PAGE);

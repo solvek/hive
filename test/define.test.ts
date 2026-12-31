@@ -65,6 +65,22 @@ const invalidInputs: [string, ProjectDefinition][] = [
     "two chapters with one key",
     { ...book, chapters: [{ key: "ch1", pages: 1 }, { key: "ch1", pages: 2 }] },
   ],
+  ["a project name of 201 characters", { ...book, name: "a".repeat(201) }],
+  ["a chapter name of 201 characters", { ...book, chapters: [{ key: "ch1", name: "a".repeat(201), pages: 1 }] }],
+  ["a status of 201 characters", { ...book, statuses: ["a".repeat(201)] }],
+  ["a NUL character in the project name", { ...book, name: "The\u0000Book" }],
+  ["a NUL character in a chapter name", { ...book, chapters: [{ key: "ch1", name: "a\u0000b", pages: 1 }] }],
+  ["a NUL character in a status", { ...book, statuses: ["to\u0000do"] }],
+  [
+    "more than 100000 new pages in one call",
+    {
+      ...book,
+      chapters: [
+        { key: "ch1", pages: 60000 },
+        { key: "ch2", pages: 40001 },
+      ],
+    },
+  ],
 ];
 
 afterAll(async () => {
@@ -135,6 +151,47 @@ describe("defineProject", () => {
     },
   );
 
+  it("accepts names of exactly 200 characters", async () => {
+    const db = await open("define_name_max");
+    await defineProject(db, owner, {
+      project: "book",
+      name: "n".repeat(200),
+      statuses: ["s".repeat(200)],
+      chapters: [{ key: "ch1", name: "c".repeat(200), pages: 1 }],
+    });
+    expect(await count(db, "projects")).toBe(1);
+  });
+
+  it("accepts exactly 100000 new pages in one call", async () => {
+    const db = await open("define_pages_max");
+    await defineProject(db, owner, {
+      project: "book",
+      name: "The Book",
+      statuses: ["todo"],
+      chapters: [
+        { key: "ch1", pages: 60000 },
+        { key: "ch2", pages: 40000 },
+      ],
+    });
+    expect(await count(db, "pages")).toBe(100000);
+  });
+
+  it("refuses new chapters that add more than 100000 pages in one call, and adds none", async () => {
+    const db = await open("change_pages_max");
+    await defineProject(db, owner, book);
+    const error = await failure(
+      defineProject(db, owner, {
+        project: "book",
+        chapters: [
+          { key: "ch3", pages: 60000 },
+          { key: "ch4", pages: 40001 },
+        ],
+      }),
+    );
+    expect(error.code).toBe("invalid");
+    expect(await count(db, "chapters")).toBe(2);
+    expect(await count(db, "pages")).toBe(5);
+  });
 });
 
 describe("defineProject on an existing project", () => {

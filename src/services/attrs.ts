@@ -5,14 +5,38 @@ import type { Range } from "../core/ranges.js";
 import type { Actor, Attrs, AttrQuery, Ref } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
-import { findChapter, parseOrInvalid, RangesSchema } from "./common.js";
+import {
+  findChapter,
+  hasNoNul,
+  MAX_NAME_LENGTH,
+  MAX_NAMES_PER_CALL,
+  MAX_VALUE_LENGTH,
+  MAX_WRITE_VOLUME,
+  NO_NUL_MESSAGE,
+  parseOrInvalid,
+  RangesSchema,
+} from "./common.js";
 import type { GetAttrs, SetAttrs } from "./contract.js";
 
 const MAX_PAGES = 5000;
 
-const NameSchema = z.string().min(1).max(200);
+const NameSchema = z
+  .string()
+  .min(1)
+  .max(MAX_NAME_LENGTH)
+  .refine(hasNoNul, NO_NUL_MESSAGE)
+  .refine((name) => name !== "__proto__", "is a reserved name");
+const ValueSchema = z.string().max(MAX_VALUE_LENGTH).refine(hasNoNul, NO_NUL_MESSAGE);
 const QuerySchema = z.union([z.literal("none"), z.literal("*"), z.literal("?"), z.array(NameSchema)]);
-export const ChangesSchema = z.record(NameSchema, z.string().nullable());
+// Zod's record drops a "__proto__" key without an error, so the raw object is checked first.
+const NoProtoKeySchema = z.custom<object>(
+  (input) => typeof input === "object" && input !== null && !Object.keys(input).includes("__proto__"),
+  "an attribute named __proto__ is not allowed",
+);
+export const ChangesSchema = NoProtoKeySchema.pipe(z.record(NameSchema, ValueSchema.nullable())).refine(
+    (changes) => Object.keys(changes).length <= MAX_NAMES_PER_CALL,
+    `at most ${String(MAX_NAMES_PER_CALL)} names in one call`,
+  );
 
 /** Where attributes live: the project (chapter null), a chapter (page null) or the listed pages. */
 export interface AttrTarget {
@@ -52,6 +76,18 @@ function pageNumbers(ranges: readonly Range[]): number[] {
     for (let n = range.from; n <= range.to; n++) numbers.add(n);
   }
   return [...numbers].sort((a, b) => a - b);
+}
+
+/** One write may hold at most MAX_WRITE_VOLUME characters over all its pages: the pages times the values' total length. */
+function checkWriteVolume(pageCount: number, changes: Record<string, string | null>): void {
+  const perPage = Object.values(changes).reduce((sum, value) => sum + (value?.length ?? 0), 0);
+  const volume = perPage * pageCount;
+  if (volume > MAX_WRITE_VOLUME) {
+    throw new HiveError(
+      "invalid",
+      `A write may hold at most ${String(MAX_WRITE_VOLUME)} characters on all its pages, this one holds ${String(volume)}`,
+    );
+  }
 }
 
 /** Every page must exist: an unknown page is "not_found", and then nothing is written. */
@@ -132,6 +168,8 @@ export async function writeAttrs(
 export const setAttrs: SetAttrs = async (db, actor, ref, attrs) => {
   const changes = parseOrInvalid(ChangesSchema, attrs, "Attributes");
   await db.tx(async (tx) => {
-    await writeAttrs(tx, await resolveTarget(tx, actor, ref), changes);
+    const target = await resolveTarget(tx, actor, ref);
+    checkWriteVolume(target.pages.length, changes);
+    await writeAttrs(tx, target, changes);
   });
 };

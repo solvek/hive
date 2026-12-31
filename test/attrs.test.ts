@@ -260,3 +260,73 @@ describe("names", () => {
     expect((await failure(getAttrs(db, owner, ref, [""]))).code).toBe("invalid");
   });
 });
+
+describe("limits on values", () => {
+  it("accepts a value of 10000 characters and refuses a longer one", async () => {
+    await project("vv");
+    const ref: Ref = { project: "vv" };
+
+    await setAttrs(db, owner, ref, { long: "x".repeat(10000) });
+    expect((await failure(setAttrs(db, owner, ref, { long: "x".repeat(10001) }))).code).toBe(
+      "invalid",
+    );
+    expect(await getAttrs(db, owner, ref, ["long"])).toEqual({ long: "x".repeat(10000) });
+  });
+
+  it("accepts 50 names in one call and refuses 51, storing none of them", async () => {
+    await project("vn");
+    const ref: Ref = { project: "vn" };
+    const names = (count: number): Record<string, string> =>
+      Object.fromEntries(Array.from({ length: count }, (_, i) => [`n${String(i)}`, "v"]));
+
+    await setAttrs(db, owner, ref, names(50));
+    expect(Object.keys(await getAttrs(db, owner, ref, "*"))).toHaveLength(50);
+
+    expect((await failure(setAttrs(db, owner, ref, names(51)))).code).toBe("invalid");
+    expect(await countAttributes("vn")).toBe(50);
+  });
+
+  it("refuses a write whose pages times total value length is above 5000000", async () => {
+    await defineProject(db, owner, {
+      project: "vol",
+      name: "Volume",
+      statuses: ["todo"],
+      chapters: [{ key: "big", pages: 5000 }],
+    });
+    const all: Ref = { project: "vol", chapter: "big", ranges: [{ from: 1, to: 5000 }] };
+
+    await setAttrs(db, owner, all, { note: "x".repeat(1000) });
+    expect(await countAttributes("vol")).toBe(5000);
+
+    expect((await failure(setAttrs(db, owner, all, { note: "x".repeat(1001) }))).code).toBe(
+      "invalid",
+    );
+    expect(await getAttrs(db, owner, { project: "vol", chapter: "big", ranges: [{ from: 5000, to: 5000 }] }, "*")).toEqual({
+      note: "x".repeat(1000),
+    });
+
+    await setAttrs(db, owner, all, { a: "x".repeat(500), b: "x".repeat(500) });
+    expect(
+      (await failure(setAttrs(db, owner, all, { a: "x".repeat(500), b: "x".repeat(501) }))).code,
+    ).toBe("invalid");
+  });
+
+  it("refuses a NUL character in a name or a value", async () => {
+    await project("vz");
+    const ref: Ref = { project: "vz" };
+
+    expect((await failure(setAttrs(db, owner, ref, { "a\u0000b": "x" }))).code).toBe("invalid");
+    expect((await failure(setAttrs(db, owner, ref, { ab: "x\u0000" }))).code).toBe("invalid");
+    expect((await failure(getAttrs(db, owner, ref, ["a\u0000"]))).code).toBe("invalid");
+    expect(await countAttributes("vz")).toBe(0);
+  });
+
+  it("refuses an attribute named __proto__", async () => {
+    await project("vp");
+    const ref: Ref = { project: "vp" };
+
+    expect((await failure(setAttrs(db, owner, ref, { ["__proto__"]: "x" }))).code).toBe("invalid");
+    expect((await failure(getAttrs(db, owner, ref, ["__proto__"]))).code).toBe("invalid");
+    expect(await countAttributes("vp")).toBe(0);
+  });
+});

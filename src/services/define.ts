@@ -5,11 +5,24 @@ import { isKey } from "../core/refs.js";
 import type { Actor, Priority } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject, type ProjectAccess } from "./access.js";
-import { parseOrInvalid, PageSchema, PrioritySchema } from "./common.js";
+import {
+  hasNoNul,
+  MAX_NAME_LENGTH,
+  MAX_NEW_PAGES,
+  NO_NUL_MESSAGE,
+  parseOrInvalid,
+  PageSchema,
+  PrioritySchema,
+} from "./common.js";
 import type { DefineProject } from "./contract.js";
 
 const KeySchema = z.string().refine(isKey, "a key is 1 to 6 lowercase letters or digits");
-const NameSchema = z.string().trim().min(1);
+const NameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_NAME_LENGTH)
+  .refine(hasNoNul, NO_NUL_MESSAGE);
 const StatusesSchema = z
   .array(NameSchema)
   .min(1)
@@ -68,17 +81,27 @@ function requireNewChapter(chapter: Definition["chapters"][number]): NewChapter 
   return { key: chapter.key, name: chapter.name, pages: chapter.pages, priority: chapter.priority };
 }
 
+/** One define call adds at most MAX_NEW_PAGES pages, so a single call cannot fill the database. */
+function checkNewPages(chapters: NewChapter[]): void {
+  const total = chapters.reduce((sum, chapter) => sum + chapter.pages, 0);
+  if (total > MAX_NEW_PAGES) {
+    throw invalid(`chapters: at most ${String(MAX_NEW_PAGES)} new pages in one call, this one adds ${String(total)}`);
+  }
+}
+
 /** A new project needs a name, statuses, and pages for every chapter. */
 function requireNew(data: Definition): NewProject {
   if (data.name === undefined) throw invalid("name: required when the project is new");
   if (data.statuses === undefined) throw invalid("statuses: required when the project is new");
+  const chapters = data.chapters.map(requireNewChapter);
+  checkNewPages(chapters);
   return {
     project: data.project,
     name: data.name,
     statuses: data.statuses,
     paused: data.paused,
     priority: data.priority,
-    chapters: data.chapters.map(requireNewChapter),
+    chapters,
   };
 }
 
@@ -149,6 +172,7 @@ async function changeProject(tx: Db, access: ProjectAccess, data: Definition): P
       throw invalid(`chapters.${chapter.key}.pages: the page count cannot change`);
     }
   }
+  checkNewPages(added);
 
   if (data.name !== undefined) {
     await tx.query("update projects set name = $2 where id = $1", [access.id, data.name]);
