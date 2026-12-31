@@ -12,8 +12,14 @@ services:
       retries: 20
   app:
     build: .
+    command: sh -c "pnpm migrate && pnpm exec tsx scripts/bootstrap.ts && pnpm dev"
     environment:
       DATABASE_URL: postgres://hive:hive@db:5432/hive
+      APP_URL: http://localhost:8787
+      BETTER_AUTH_SECRET: local-only-secret-that-protects-nothing
+      CRON_SECRET: local-only-cron-secret-that-protects-nothing
+      # The first start prints this admin's password in the log.
+      ADMIN_EMAIL: admin@example.com
     ports:
       - "127.0.0.1:8787:8787"
     depends_on:

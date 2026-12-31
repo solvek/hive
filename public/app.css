@@ -213,6 +213,19 @@ main th {
   font-weight: 600;
 }
 
+/* Attribute names and values are free text of any length: they wrap, and line breaks are kept. */
+main table.attributes th,
+main table.attributes td {
+  white-space: normal;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+main table.attributes td {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .danger {
   color: var(--danger);
 }

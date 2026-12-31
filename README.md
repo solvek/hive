@@ -24,6 +24,8 @@ pnpm check   # types, lint, tests
 pnpm dev     # http://localhost:8787
 ```
 
-Or in a container: `docker compose up --build`, and `docker compose run --rm app pnpm check`.
+`pnpm dev` and the scripts take the variables of `.env.example` from the environment.
+
+Or in a container, with no setup: `docker compose up --build`. The first start creates `admin@example.com` and prints its password in the log. Checks: `docker compose run --rm app pnpm check`.
 
 Licensed under Apache 2.0.

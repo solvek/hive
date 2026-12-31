@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import type { Attrs } from "../src/core/types.js";
@@ -61,5 +62,15 @@ describe("attribute table", () => {
   it("shows a note for a value that was not asked for", async () => {
     const html = await render({ size: null });
     expect(html).toContain(attributeWords.en.notAsked);
+  });
+});
+
+describe("long values in the attribute table", () => {
+  // Cells of other tables never wrap; here a long value must, or collapsing it would do nothing.
+  it("wraps them", async () => {
+    const css = readFileSync(new URL("../public/app.css", import.meta.url), "utf8");
+    const html = await render({ a: "b" });
+    expect(html).toContain('<table class="attributes">');
+    expect(css).toMatch(/main table\.attributes td \{[^}]*white-space: pre-wrap;[^}]*overflow-wrap: anywhere;/);
   });
 });

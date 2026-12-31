@@ -50,7 +50,7 @@ export function AttributeTable(props: AttributeTableProps) {
   if (names.length === 0) return <p>{words.empty}</p>;
 
   return (
-    <table>
+    <table class="attributes">
       <thead>
         <tr>
           <th scope="col">{words.name}</th>
