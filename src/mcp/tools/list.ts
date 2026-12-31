@@ -4,14 +4,14 @@ import { parseRef } from "../../core/refs.js";
 import type { ReadOptions } from "../../services/contract.js";
 import { getProject, listChapters, listProjects } from "../../services/read.js";
 import type { ToolDef } from "../contract.js";
+import { orJson } from "../json.js";
 import { formatChapter, formatProject } from "../format.js";
 
 const input = z.object({
   ref: z.string().optional().describe('"proj" (its line, then its chapters) or "proj-ch"; omit for all projects'),
   counts: z.boolean().optional().describe("pages per status and busy pages"),
   status: z.string().optional().describe("with a ref: only chapters that have pages in this status"),
-  attrs: z
-    .union([z.literal("*"), z.literal("?"), z.array(z.string())])
+  attrs: orJson(z.union([z.literal("*"), z.literal("?"), z.array(z.string())]))
     .optional()
     .describe('attributes to show: listed names, "*" all with values, "?" names only'),
 });

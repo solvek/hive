@@ -3,6 +3,7 @@ import { PageSchema, PrioritySchema } from "../../services/common.js";
 import type { ProjectDefinition } from "../../services/contract.js";
 import { defineProject } from "../../services/define.js";
 import type { ToolDef } from "../contract.js";
+import { orJson } from "../json.js";
 
 const ChapterInput = z.object({
   key: z.string().describe("1 to 6 lowercase letters or digits"),
@@ -15,17 +16,15 @@ const ChapterInput = z.object({
 const input = z.object({
   project: z.string().describe("1 to 6 lowercase letters or digits"),
   name: z.string().optional().describe("required when the project is new"),
-  statuses: z
-    .array(z.string())
+  statuses: orJson(z.array(z.string()))
     .optional()
     .describe("required when the project is new; fixed once pages exist"),
-  final: z
-    .array(z.string())
+  final: orJson(z.array(z.string()))
     .optional()
     .describe("statuses that mean finished, such as done and duplicate; the last one by default"),
   paused: z.boolean().optional(),
   priority: PrioritySchema.optional().describe("0 low, 1 normal, 2 high; sets all chapters"),
-  chapters: z.array(ChapterInput).optional(),
+  chapters: orJson(z.array(ChapterInput)).optional(),
 });
 
 type Args = z.infer<typeof input>;

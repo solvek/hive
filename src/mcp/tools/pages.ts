@@ -7,6 +7,7 @@ import type { PageQuery } from "../../services/contract.js";
 import { listPages } from "../../services/pages.js";
 import { listChapters } from "../../services/read.js";
 import type { ToolDef } from "../contract.js";
+import { orJson } from "../json.js";
 import { sumCounts } from "../../core/progress.js";
 import { formatCounts, formatRuns } from "../format.js";
 import { PRIORITY_BY_NAME } from "./priority.js";
@@ -18,8 +19,7 @@ const input = z.object({
     .enum(["low", "normal", "high"])
     .optional()
     .describe("only chapters of this priority or higher"),
-  attrs: z
-    .union([z.literal("*"), z.literal("?"), z.array(z.string())])
+  attrs: orJson(z.union([z.literal("*"), z.literal("?"), z.array(z.string())]))
     .optional()
     .describe('attributes to show: listed names, "*" all with values, "?" names only'),
   counts: z.boolean().optional().describe("first line: pages and pages per status of the chapter or project"),

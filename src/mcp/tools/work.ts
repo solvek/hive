@@ -11,6 +11,7 @@ import {
   release as releaseBatch,
 } from "../../services/work.js";
 import type { ToolContext, ToolDef } from "../contract.js";
+import { orJson } from "../json.js";
 import { word } from "../format.js";
 import { PRIORITY_BY_NAME } from "./priority.js";
 import type { ToolEntry } from "./index.js";
@@ -19,7 +20,7 @@ const SessionArgs = z.object({
   name: z.string().min(1).optional(),
   harness: z.string().optional(),
   version: z.string().optional(),
-  attrs: z.record(z.string(), z.string()).optional(),
+  attrs: orJson(z.record(z.string(), z.string())).optional(),
 });
 type SessionArgs = z.infer<typeof SessionArgs>;
 
@@ -52,7 +53,7 @@ const claimInput = z.object({
     .enum(["low", "normal", "high"])
     .optional()
     .describe("only chapters of this priority or higher"),
-  session: SessionArgs.optional().describe("who takes the pages; missing fields come from the client"),
+  session: orJson(SessionArgs).optional().describe("who takes the pages; missing fields come from the client"),
 });
 
 export const claimTool: ToolDef<typeof claimInput.shape> = {
@@ -75,7 +76,7 @@ export const claimTool: ToolDef<typeof claimInput.shape> = {
 };
 
 const keepInput = z.object({
-  batches: z.array(z.string().min(1)).min(1).describe('batch references, such as "scan-f12-1-8#17"'),
+  batches: orJson(z.array(z.string().min(1)).min(1)).describe('batch references, such as "scan-f12-1-8#17"'),
 });
 
 export const keepTool: ToolDef<typeof keepInput.shape> = {
@@ -100,17 +101,17 @@ function rangesOf(text: string): Range[] {
 
 const releaseInput = z.object({
   batch: z.string().min(1).describe('the batch reference, such as "scan-f12-1-8#17"'),
-  updates: z
-    .array(
+  updates: orJson(
+    z.array(
       z.object({
         range: z.string().min(1).describe('pages of the batch, such as "1-40,45"'),
         status: z.string().optional(),
-        attrs: z
-          .record(z.string(), z.string().nullable())
+        attrs: orJson(z.record(z.string(), z.string().nullable()))
           .optional()
           .describe("short notes by name; null removes one"),
       }),
-    )
+    ),
+  )
     .optional()
     .describe("status and attributes to set for ranges of the batch before it is freed"),
 });

@@ -4,10 +4,10 @@ import { parseRef } from "../../core/refs.js";
 import { applyChanges, MAX_CHANGES } from "../../services/changes.js";
 import type { Change } from "../../services/contract.js";
 import type { ToolDef } from "../contract.js";
+import { orJson } from "../json.js";
 
 const fields = {
-  attrs: z
-    .record(z.string(), z.string().nullable())
+  attrs: orJson(z.record(z.string(), z.string().nullable()))
     .optional()
     .describe("short notes by name; null removes one"),
   status: z.string().optional().describe("needs a chapter or pages ref"),
@@ -16,10 +16,12 @@ const fields = {
 const input = z.object({
   ref: z.string().optional().describe('"proj", "proj-ch" or "proj-ch-45-84,108"'),
   ...fields,
-  items: z
-    .array(z.object({ ref: z.string(), attrs: fields.attrs, status: z.string().optional() }))
-    .min(1)
-    .max(MAX_CHANGES)
+  items: orJson(
+    z
+      .array(z.object({ ref: z.string(), attrs: fields.attrs, status: z.string().optional() }))
+      .min(1)
+      .max(MAX_CHANGES),
+  )
     .optional()
     .describe("many changes in one call, all or none, in place of ref, attrs and status"),
 });
