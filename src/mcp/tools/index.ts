@@ -1,6 +1,7 @@
 /** Every tool of the server: a new tool is one import and one line in `tools`. */
 import type { z } from "zod";
 import type { ToolDef } from "../contract.js";
+import { define } from "./define.js";
 import { list } from "./list.js";
 import { pages } from "./pages.js";
 
@@ -14,6 +15,7 @@ export function entry<Shape extends z.ZodRawShape>(tool: ToolDef<Shape>): ToolEn
 }
 
 export const tools: readonly ToolEntry[] = [
+  entry(define),
   entry(list),
   entry(pages),
 ];
