@@ -31,6 +31,7 @@ beforeAll(async () => {
   app.use(async (c, next) => {
     const actor = await getActor(auth, c.req.raw.headers);
     const view: View = { lang, theme: "auto" };
+    c.set("db", db);
     c.set("view", actor === null ? view : { ...view, actor });
     await next();
   });
@@ -207,6 +208,77 @@ describe("change password", () => {
       expect(await response.text()).toContain(accountWords.en[error]);
     }
     expect((await post("/login", { email, password })).status).toBe(303);
+  });
+
+  async function guess(cookie: string, times: number): Promise<number[]> {
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < times; attempt += 1) {
+      statuses.push((await change(cookie, "wrong-password", "guessed-password-2")).status);
+    }
+    return statuses;
+  }
+
+  it("refuses a sixth try after five wrong passwords, in the page language", async () => {
+    const { email, password, cookie } = await signedIn("jan");
+    expect(await guess(cookie, 5)).toEqual([400, 400, 400, 400, 400]);
+    for (const code of LANGS) {
+      lang = code;
+      const response = await change(cookie, "wrong-password", "jan-password-2");
+      expect(response.status).toBe(429);
+      expect(await response.text()).toContain(accountWords[code].tooManyGuesses);
+    }
+    lang = "en";
+    // The right password is refused too, or the answer would still tell it apart.
+    expect((await change(cookie, password, "jan-password-2")).status).toBe(429);
+    expect((await post("/login", { email, password })).status).toBe(303);
+  });
+
+  it("counts for the user, not for the session, and not for others", async () => {
+    const { email, password, cookie } = await signedIn("kim");
+    const second = cookieOf(await post("/login", { email, password }));
+    const other = await signedIn("lee");
+    await guess(cookie, 5);
+    expect(await guess(second, 1)).toEqual([429]);
+    expect(await guess(other.cookie, 1)).toEqual([400]);
+  });
+
+  it("starts counting again after the right password", async () => {
+    const { password, cookie } = await signedIn("max");
+    await guess(cookie, 4);
+    const response = await change(cookie, password, "max-password-2");
+    expect(response.status).toBe(303);
+    expect(await guess(cookieOf(response), 6)).toEqual([400, 400, 400, 400, 400, 429]);
+  });
+
+  it("lets the user try again 15 minutes after the fifth wrong password", async () => {
+    const { password, cookie } = await signedIn("ned");
+    await guess(cookie, 5);
+    const age = (minutes: number) =>
+      db.query(
+        `update "rateLimit" set "lastRequest" = "lastRequest" - $1::bigint where key like 'password:%'`,
+        [minutes * 60_000],
+      );
+    await age(14);
+    expect(await guess(cookie, 1)).toEqual([429]);
+    await age(1);
+    expect((await change(cookie, password, "ned-password-2")).status).toBe(303);
+  });
+
+  it("does not let parallel tries pass the limit", async () => {
+    const { cookie } = await signedIn("oda");
+    const responses = await Promise.all(
+      Array.from({ length: 8 }, () => change(cookie, "wrong-password", "oda-password-2")),
+    );
+    const statuses = responses.map((response) => response.status).sort();
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 429, 429, 429]);
+  });
+
+  it("does not count a form that never reaches the password check", async () => {
+    const { password, cookie } = await signedIn("pia");
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      expect((await change(cookie, password, "short")).status).toBe(400);
+    }
+    expect((await change(cookie, password, "pia-password-2")).status).toBe(303);
   });
 
   it("rejects a foreign origin", async () => {

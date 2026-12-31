@@ -5,6 +5,7 @@ import { csrf } from "hono/csrf";
 import { z } from "zod";
 import type { Auth } from "../../../auth/config.js";
 import { signedOAuthQuery } from "../../../auth/mcp.js";
+import { forgetPasswordGuesses, takePasswordGuess } from "../../../services/guesses.js";
 import { Layout, NAV_PATHS } from "../../components/layout.js";
 import type { View, WebVariables } from "../../contract.js";
 import { accountWords } from "../../i18n/account.js";
@@ -25,7 +26,7 @@ const Password = z.string().min(8).max(128);
 const PasswordForm = z.object({ current: z.string(), next: z.string(), repeat: z.string() });
 
 type LoginError = "wrongCredentials" | "tooManyAttempts" | "requestExpired";
-type PasswordError = "wrongPassword" | "badLength" | "mismatch";
+type PasswordError = "wrongPassword" | "badLength" | "mismatch" | "tooManyGuesses";
 
 interface LoginPageProps {
   view: View;
@@ -184,15 +185,19 @@ export function accountRoutes(auth: Auth) {
     .post(NAV_PATHS.account, sameOrigin, async (c) => {
       const view = c.get("view");
       if (view.actor === undefined) return c.redirect(LOGIN_PATH, 303);
-      const reject = (error: PasswordError) =>
-        c.html(<PasswordPage view={view} error={error} />, 400);
+      const reject = (error: PasswordError, status: 400 | 429 = 400) =>
+        c.html(<PasswordPage view={view} error={error} />, status);
 
       const form = PasswordForm.safeParse(await c.req.parseBody());
       if (!form.success || !Password.safeParse(form.data.next).success) return reject("badLength");
       const { current, next, repeat } = form.data;
       if (next !== repeat) return reject("mismatch");
+      // auth.api skips the rate limit, and a stolen session must not be able to guess the password.
+      const db = c.get("db");
+      if (!(await takePasswordGuess(db, view.actor.userId))) return reject("tooManyGuesses", 429);
       const headers = await changePassword(auth, c.req.raw.headers, current, next);
       if (headers === null) return reject("wrongPassword");
+      await forgetPasswordGuesses(db, view.actor.userId);
       copyCookies(c, headers);
       return c.redirect(`${NAV_PATHS.account}?changed=1`, 303);
     });
