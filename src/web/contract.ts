@@ -31,6 +31,11 @@ export interface ConfirmButtonProps {
   question: string;
 }
 
+export interface CopyFieldProps {
+  view: View;
+  value: string; // shown as is and put on the clipboard
+}
+
 /** What page modules get from the app, so tests can pass fakes. */
 export interface WebVariables {
   db: import("../db/contract.js").Db;

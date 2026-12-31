@@ -7,6 +7,7 @@ import { type Auth, createAuth } from "../src/auth/config.js";
 import { NAV_PATHS } from "../src/web/components/layout.js";
 import type { View, WebVariables } from "../src/web/contract.js";
 import { accountWords } from "../src/web/i18n/account.js";
+import { copyWords } from "../src/web/i18n/copy.js";
 import type { Lang } from "../src/web/i18n/dictionary.js";
 import { LANGS } from "../src/web/i18n/lang.js";
 import { accountRoutes } from "../src/web/pages/account/routes.js";
@@ -177,6 +178,19 @@ describe("change password", () => {
     expect(response.status).toBe(200);
     expect(html).toContain('<form method="post" action="/password"');
     expect(html).not.toContain(accountWords.en.changed);
+  });
+
+  it("shows the MCP address of the site with a copy button, in the page language", async () => {
+    const { cookie } = await signedIn("ula");
+    for (const code of LANGS) {
+      lang = code;
+      const html = await (await app.request(`${APP_URL}/password`, { headers: { cookie } })).text();
+      expect(html).toContain(`<code>${APP_URL}/mcp</code>`);
+      expect(html).toContain(`data-copy="${APP_URL}/mcp"`);
+      expect(html).toContain(accountWords[code].mcpTitle);
+      expect(html).toContain(`>${copyWords[code].copy}</button>`);
+    }
+    lang = "en";
   });
 
   it("accepts the new password and not the old one, and ends other sessions", async () => {

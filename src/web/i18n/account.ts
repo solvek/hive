@@ -1,6 +1,6 @@
 import { dictionary } from "./dictionary.js";
 
-/** Words of the sign-in and password pages. */
+/** Words of the sign-in and account pages. */
 export const accountWords = dictionary({
   en: {
     signInTitle: "Sign in",
@@ -10,6 +10,9 @@ export const accountWords = dictionary({
     wrongCredentials: "Wrong e-mail or password.",
     tooManyAttempts: "Too many attempts. Wait a moment and try again.",
     requestExpired: "The request of the application has expired. Start connecting it again.",
+    accountTitle: "Account",
+    mcpTitle: "MCP address",
+    mcpHint: "Add this address to your agent as a remote MCP server.",
     passwordTitle: "Change password",
     current: "Current password",
     next: "New password",
@@ -29,6 +32,9 @@ export const accountWords = dictionary({
     wrongCredentials: "Неправильна пошта або пароль.",
     tooManyAttempts: "Забагато спроб. Зачекайте трохи й спробуйте ще раз.",
     requestExpired: "Запит застосунку застарів. Почніть підключення ще раз.",
+    accountTitle: "Обліковий запис",
+    mcpTitle: "Адреса MCP",
+    mcpHint: "Додайте цю адресу у своєму агенті як віддалений MCP-сервер.",
     passwordTitle: "Зміна пароля",
     current: "Поточний пароль",
     next: "Новий пароль",
@@ -48,6 +54,9 @@ export const accountWords = dictionary({
     wrongCredentials: "Błędny e-mail lub hasło.",
     tooManyAttempts: "Zbyt wiele prób. Poczekaj chwilę i spróbuj ponownie.",
     requestExpired: "Żądanie aplikacji wygasło. Rozpocznij łączenie jeszcze raz.",
+    accountTitle: "Konto",
+    mcpTitle: "Adres MCP",
+    mcpHint: "Dodaj ten adres w swoim agencie jako zdalny serwer MCP.",
     passwordTitle: "Zmiana hasła",
     current: "Obecne hasło",
     next: "Nowe hasło",

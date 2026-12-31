@@ -1,10 +1,11 @@
-/** Sign in, sign out and change of the own password. The app mounts these routes at "/". */
+/** Sign in, sign out and the account page: the MCP address and the own password. Mounted at "/". */
 import { APIError } from "better-auth/api";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { Auth } from "../../../auth/config.js";
-import { signedOAuthQuery } from "../../../auth/mcp.js";
+import { mcpResource, signedOAuthQuery } from "../../../auth/mcp.js";
 import { forgetPasswordGuesses, takePasswordGuess } from "../../../services/guesses.js";
+import { CopyField } from "../../components/copy-field.js";
 import { Layout, NAV_PATHS } from "../../components/layout.js";
 import type { View, WebVariables } from "../../contract.js";
 import { accountWords } from "../../i18n/account.js";
@@ -61,22 +62,27 @@ function LoginPage({ view, oauthQuery, error }: LoginPageProps) {
   );
 }
 
-interface PasswordPageProps {
+interface AccountPageProps {
   view: View;
+  mcpUrl: string;
   error?: PasswordError;
   changed?: boolean;
 }
 
-function PasswordPage({ view, error, changed = false }: PasswordPageProps) {
+function AccountPage({ view, mcpUrl, error, changed = false }: AccountPageProps) {
   const words = accountWords[view.lang];
   return (
-    <Layout view={view} title={words.passwordTitle}>
+    <Layout view={view} title={words.accountTitle}>
       {changed && <p role="status">{words.changed}</p>}
       {error !== undefined && (
         <p class="error" role="alert">
           {words[error]}
         </p>
       )}
+      <h2>{words.mcpTitle}</h2>
+      <p>{words.mcpHint}</p>
+      <CopyField view={view} value={mcpUrl} />
+      <h2>{words.passwordTitle}</h2>
       <form method="post" action={NAV_PATHS.account}>
         <p>
           <label>
@@ -137,6 +143,7 @@ function copyCookies(c: Context, from: Headers): void {
 export function accountRoutes(auth: Auth) {
   // Given to each POST route: mounted at "/", a `use` would also guard /mcp and /api/auth.
   const sameOrigin = sameOriginGuard(auth);
+  const mcpUrl = mcpResource(auth.options.baseURL);
 
   return new Hono<{ Variables: WebVariables }>()
     .route("/", consentRoutes(auth))
@@ -179,13 +186,14 @@ export function accountRoutes(auth: Auth) {
     .get(NAV_PATHS.account, (c) => {
       const view = c.get("view");
       if (view.actor === undefined) return c.redirect(LOGIN_PATH, 303);
-      return c.html(<PasswordPage view={view} changed={c.req.query("changed") === "1"} />);
+      const changed = c.req.query("changed") === "1";
+      return c.html(<AccountPage view={view} mcpUrl={mcpUrl} changed={changed} />);
     })
     .post(NAV_PATHS.account, sameOrigin, async (c) => {
       const view = c.get("view");
       if (view.actor === undefined) return c.redirect(LOGIN_PATH, 303);
       const reject = (error: PasswordError, status: 400 | 429 = 400) =>
-        c.html(<PasswordPage view={view} error={error} />, status);
+        c.html(<AccountPage view={view} mcpUrl={mcpUrl} error={error} />, status);
 
       const form = PasswordForm.safeParse(await c.req.parseBody());
       if (!form.success || !Password.safeParse(form.data.next).success) return reject("badLength");

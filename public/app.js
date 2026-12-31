@@ -1,6 +1,8 @@
 // Hive client script. No libraries.
 // - <select data-cookie="theme|lang">: writes the cookie; a theme applies at once, a language reloads the page.
 // - <form data-confirm="question">: asks before the form is sent.
+// - <button data-copy="text" data-copied="label">: copies the text; where the browser cannot, it
+//   selects the value beside the button so it can be copied by hand.
 // - [data-expand] button: toggles the "expanded" class of the [data-expandable] element in its parent.
 //   Keep the button beside the value, not inside it: the value is clipped while collapsed.
 (function () {
@@ -11,6 +13,35 @@
 
   function writeCookie(name, value) {
     doc.cookie = name + "=" + encodeURIComponent(value) + "; path=/; max-age=31536000; samesite=lax";
+  }
+
+  function select(node) {
+    if (node === null) return;
+    var range = doc.createRange();
+    range.selectNodeContents(node);
+    var selection = win.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  function copy(button) {
+    var value = button.dataset.copy;
+    var fallback = function () {
+      select(button.previousElementSibling);
+    };
+    var clipboard = win.navigator.clipboard;
+    if (clipboard === undefined) {
+      fallback();
+      return;
+    }
+    clipboard.writeText(value).then(function () {
+      var label = button.dataset.label || button.textContent;
+      button.dataset.label = label;
+      button.textContent = button.dataset.copied;
+      win.setTimeout(function () {
+        button.textContent = label;
+      }, 2000);
+    }, fallback);
   }
 
   doc.addEventListener("change", function (event) {
@@ -36,6 +67,11 @@
   doc.addEventListener("click", function (event) {
     var target = event.target;
     if (!(target instanceof win.Element)) return;
+    var button = target.closest("[data-copy]");
+    if (button !== null) {
+      copy(button);
+      return;
+    }
     var toggle = target.closest("[data-expand]");
     if (toggle === null) return;
     if (toggle.parentElement === null) return;

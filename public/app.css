@@ -230,6 +230,18 @@ main table.attributes td {
   color: var(--danger);
 }
 
+/* A value with its copy button; a long address wraps on a phone. */
+.copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.copy code {
+  overflow-wrap: anywhere;
+}
+
 /* A long value, collapsed until its [data-expand] button (a sibling, outside the box) is pressed. */
 [data-expandable]:not(.expanded) {
   max-height: 4.5em;
