@@ -1,0 +1,254 @@
+/** The chapter page: progress, attributes, priority with its form, and the pages 200 at a time. The app mounts these routes at "/". */
+import { Hono } from "hono";
+import { csrf } from "hono/csrf";
+import { z } from "zod";
+import type { Auth } from "../../../auth/config.js";
+import type { Db } from "../../../db/contract.js";
+import { HiveError } from "../../../core/errors.js";
+import { isKey } from "../../../core/refs.js";
+import type { Actor, Attrs, Counts, Page, Priority } from "../../../core/types.js";
+import { setPriority } from "../../../services/manage.js";
+import { listPages } from "../../../services/pages.js";
+import { getProject, listChapters } from "../../../services/read.js";
+import { AttributeTable } from "../../components/attribute-table.js";
+import { Layout, NAV_PATHS } from "../../components/layout.js";
+import { ProgressBlock } from "../../components/progress-block.js";
+import type { View, WebVariables } from "../../contract.js";
+import { chapterWords } from "../../i18n/chapter.js";
+import { layoutWords } from "../../i18n/layout.js";
+
+export const PAGE_SIZE = 200;
+const LOGIN_PATH = "/login";
+const CHAPTER_PATH = "/projects/:key/:chapter";
+const PRIORITY_PATH = "/projects/:key/:chapter/priority";
+
+/** A missing or non-numeric offset reads as the first page. */
+const OffsetQuery = z.coerce.number().int().min(0).catch(0);
+
+const PRIORITY_OF_TEXT: Record<"0" | "1" | "2", Priority> = { "0": 0, "1": 1, "2": 2 };
+
+const PriorityForm = z.object({
+  priority: z
+    .union([z.literal("0"), z.literal("1"), z.literal("2")])
+    .transform((text): Priority => PRIORITY_OF_TEXT[text]),
+});
+
+const PRIORITY_WORDS = {
+  0: "priorityLow",
+  1: "priorityNormal",
+  2: "priorityHigh",
+} as const satisfies Record<Priority, keyof (typeof chapterWords)["en"]>;
+const PRIORITIES: readonly Priority[] = [0, 1, 2];
+
+type PriorityError = "badPriority";
+
+interface ChapterData {
+  projectName: string;
+  name: string;
+  priority: Priority;
+  attrs: Attrs;
+  counts: Counts;
+  pages: Page[];
+  offset: number;
+}
+
+interface ChapterPageProps extends ChapterData {
+  view: View;
+  projectKey: string;
+  chapterKey: string;
+  error?: PriorityError;
+}
+
+function chapterPath(projectKey: string, chapterKey: string): string {
+  return `/projects/${projectKey}/${chapterKey}`;
+}
+
+/** Reads the project, its chapter with counts and attributes, and one window of pages. Null: not visible or missing. */
+async function loadChapter(
+  db: Db,
+  actor: Actor,
+  projectKey: string,
+  chapterKey: string,
+  offset: number,
+): Promise<ChapterData | null> {
+  if (!isKey(projectKey) || !isKey(chapterKey)) return null;
+  try {
+    const project = await getProject(db, actor, projectKey, {});
+    const chapters = await listChapters(db, actor, projectKey, { counts: true, attrs: "*" });
+    const chapter = chapters.find((item) => item.key === chapterKey);
+    if (chapter === undefined) return null;
+    if (chapter.counts === undefined) throw new Error("Counts were asked for but missing");
+    const pages = await listPages(db, actor, {
+      ref: { project: projectKey, chapter: chapterKey },
+      limit: PAGE_SIZE,
+      offset,
+    });
+    return {
+      projectName: project.name,
+      name: chapter.name,
+      priority: chapter.priority,
+      attrs: chapter.attrs ?? {},
+      counts: chapter.counts,
+      pages,
+      offset,
+    };
+  } catch (error) {
+    if (error instanceof HiveError && error.code === "not_found") return null;
+    throw error;
+  }
+}
+
+function NotFoundPage({ view }: { view: View }) {
+  const words = chapterWords[view.lang];
+  return (
+    <Layout view={view} title={words.notFound}>
+      <p>{words.missing}</p>
+    </Layout>
+  );
+}
+
+function ChapterPage(props: ChapterPageProps) {
+  const { view, projectKey, chapterKey, projectName, name, priority, attrs, counts, pages, offset, error } =
+    props;
+  const words = chapterWords[view.lang];
+  const path = chapterPath(projectKey, chapterKey);
+  const total = counts.total;
+  const shown = words.shown
+    .replace("{from}", String(offset + 1))
+    .replace("{to}", String(offset + pages.length))
+    .replace("{total}", String(total));
+
+  return (
+    <Layout
+      view={view}
+      title={name}
+      crumbs={[
+        { label: layoutWords[view.lang].projects, href: NAV_PATHS.projects },
+        { label: projectName, href: `/projects/${projectKey}` },
+        { label: name, href: path },
+      ]}
+    >
+      <ProgressBlock view={view} counts={counts} />
+
+      <section>
+        <h2>{words.priority}</h2>
+        {error !== undefined && (
+          <p class="error" role="alert">
+            {words[error]}
+          </p>
+        )}
+        <form method="post" action={`${path}/priority`}>
+          <p>
+            <label>
+              {words.priority}{" "}
+              <select name="priority">
+                {PRIORITIES.map((value) => (
+                  <option value={String(value)} selected={value === priority}>
+                    {words[PRIORITY_WORDS[value]]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </p>
+          <button type="submit">{words.savePriority}</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>{words.attributes}</h2>
+        <AttributeTable view={view} attrs={attrs} />
+      </section>
+
+      <section>
+        <h2>{words.pages}</h2>
+        {pages.length === 0 ? (
+          <p>{words.noPages}</p>
+        ) : (
+          <>
+            <p>{shown}</p>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{words.page}</th>
+                  <th scope="col">{words.status}</th>
+                  <th scope="col">{words.work}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pages.map((page) => (
+                  <tr class={page.busy ? "busy" : undefined}>
+                    <td>{String(page.number)}</td>
+                    <td>{page.status}</td>
+                    <td>{page.busy ? words.busy : words.free}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+        <p class="pager">
+          {offset > 0 && (
+            <a href={`${path}?offset=${String(Math.max(0, offset - PAGE_SIZE))}`}>{words.previous}</a>
+          )}{" "}
+          {offset + PAGE_SIZE < total && (
+            <a href={`${path}?offset=${String(offset + PAGE_SIZE)}`}>{words.next}</a>
+          )}
+        </p>
+      </section>
+    </Layout>
+  );
+}
+
+function isKnownKeys(projectKey: string, chapterKey: string): boolean {
+  return isKey(projectKey) && isKey(chapterKey);
+}
+
+export function chapterRoutes(auth: Auth) {
+  // Given to each POST route: mounted at "/", a `use` would also guard /mcp and /api/auth.
+  const sameOrigin = csrf({ origin: new URL(auth.options.baseURL).origin });
+
+  return new Hono<{ Variables: WebVariables }>()
+    .get(CHAPTER_PATH, async (c) => {
+      const view = c.get("view");
+      if (view.actor === undefined) return c.redirect(LOGIN_PATH, 303);
+      const projectKey = c.req.param("key");
+      const chapterKey = c.req.param("chapter");
+      const offset = OffsetQuery.parse(c.req.query("offset"));
+      const data = await loadChapter(c.get("db"), view.actor, projectKey, chapterKey, offset);
+      if (data === null) return c.html(<NotFoundPage view={view} />, 404);
+      return c.html(<ChapterPage view={view} projectKey={projectKey} chapterKey={chapterKey} {...data} />);
+    })
+    .post(PRIORITY_PATH, sameOrigin, async (c) => {
+      const view = c.get("view");
+      if (view.actor === undefined) return c.redirect(LOGIN_PATH, 303);
+      const db = c.get("db");
+      const projectKey = c.req.param("key");
+      const chapterKey = c.req.param("chapter");
+      if (!isKnownKeys(projectKey, chapterKey)) return c.html(<NotFoundPage view={view} />, 404);
+
+      const form = PriorityForm.safeParse(await c.req.parseBody());
+      if (!form.success) {
+        const data = await loadChapter(db, view.actor, projectKey, chapterKey, 0);
+        if (data === null) return c.html(<NotFoundPage view={view} />, 404);
+        return c.html(
+          <ChapterPage
+            view={view}
+            projectKey={projectKey}
+            chapterKey={chapterKey}
+            {...data}
+            error="badPriority"
+          />,
+          400,
+        );
+      }
+      try {
+        await setPriority(db, view.actor, projectKey, form.data.priority, chapterKey);
+      } catch (error) {
+        if (error instanceof HiveError && error.code === "not_found") {
+          return c.html(<NotFoundPage view={view} />, 404);
+        }
+        throw error;
+      }
+      return c.redirect(chapterPath(projectKey, chapterKey), 303);
+    });
+}
