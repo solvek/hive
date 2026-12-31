@@ -11,7 +11,9 @@ import type {
 } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
+import { pickAttrs } from "./attrs.js";
 import type { GetProject, ListChapters, ListProjects, ReadOptions } from "./contract.js";
+import { expireBatches } from "./work.js";
 
 interface ProjectRow {
   id: number;
@@ -68,10 +70,6 @@ const PROJECT_SELECT = `
   select p.id, p.key, p.name, p.owner_id, p.paused,
     coalesce((select max(c.priority) from chapters c where c.project_id = p.id), 1) as priority
   from projects p`;
-
-async function expireBatches(db: Db): Promise<void> {
-  await db.query("delete from batches where expires_at < now()");
-}
 
 function toPriority(value: number): Priority {
   if (value === 0 || value === 1 || value === 2) return value;
@@ -130,26 +128,15 @@ function countsOf(statuses: StatusName[], cells: CellRow[]): Counts {
 
 async function loadAttrs(db: Db, projectIds: number[]): Promise<AttrRow[]> {
   return db.query<AttrRow>(
-    "select project_id, chapter_id, name, value from attributes where project_id = any($1) and page is null",
+    "select project_id, chapter_id, name, value from attributes where project_id = any($1) and page is null order by name collate \"C\"",
     [projectIds],
   );
 }
 
-function compareNames(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
-}
-
-/** none: absent; "*": names with values; "?": names with null; a list: only those names. Sorted by name. */
+/** Absent when no attributes were asked for. */
 function attrsOf(rows: AttrRow[], query: AttrQuery | undefined): Attrs | undefined {
   if (query === undefined || query === "none") return undefined;
-  const wanted = Array.isArray(query) ? new Set(query) : undefined;
-  const picked = rows
-    .filter((row) => wanted === undefined || wanted.has(row.name))
-    .sort((a, b) => compareNames(a.name, b.name));
-  return Object.fromEntries(
-    picked.map((row): [string, string | null] => [row.name, query === "?" ? null : row.value]),
-  );
+  return pickAttrs(rows, query);
 }
 
 function wantsAttrs(options: ReadOptions): boolean {

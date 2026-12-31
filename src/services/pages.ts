@@ -1,11 +1,11 @@
-/** Reading pages and changing their status. Claiming and releasing pages are in claim.ts. */
+/** Reading pages and changing their status. Claiming and releasing pages are in work.ts. */
 import { z } from "zod";
 import { HiveError } from "../core/errors.js";
-import { mergeRanges, type Range } from "../core/ranges.js";
 import type { Attrs, AttrQuery, Page, Ref, SessionInfo } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
 import { type AttrRow, pickAttrs } from "./attrs.js";
+import { findChapter, multirange, statusPosition } from "./common.js";
 import type { ListPages, SetStatus } from "./contract.js";
 import { expireBatches } from "./work.js";
 
@@ -15,21 +15,6 @@ const WindowSchema = z.object({
 });
 
 const SessionAttrsSchema = z.record(z.string(), z.string());
-
-/** "{[1,4],[10,25]}": the int4multirange text that `number <@ ...` reads. */
-function multirange(ranges: readonly Range[]): string {
-  return `{${mergeRanges(ranges).map((r) => `[${String(r.from)},${String(r.to)}]`).join(",")}}`;
-}
-
-async function statusPosition(db: Db, projectId: number, name: string): Promise<number> {
-  const rows = await db.query<{ position: number }>(
-    "select position from statuses where project_id = $1 and name = $2",
-    [projectId, name],
-  );
-  const row = rows[0];
-  if (row === undefined) throw new HiveError("invalid", `Unknown status "${name}"`);
-  return row.position;
-}
 
 /** The WHERE clause for pages of a ref. Aliases: c = chapters, p = pages. */
 function refFilter(projectId: number, ref: Ref): { where: string[]; params: unknown[] } {
@@ -122,6 +107,7 @@ export const listPages: ListPages = async (db, actor, query) => {
   if (!window.success) throw new HiveError("invalid", window.error.issues[0]?.message ?? "bad limit or offset");
 
   const project = await findProject(db, actor, query.ref.project);
+  if ("chapter" in query.ref) await findChapter(db, project.id, query.ref.chapter);
   await expireBatches(db);
 
   const { where, params } = refFilter(project.id, query.ref);
@@ -157,6 +143,7 @@ export const listPages: ListPages = async (db, actor, query) => {
 
 export const setStatus: SetStatus = async (db, actor, ref, status) => {
   const project = await findProject(db, actor, ref.project);
+  if ("chapter" in ref) await findChapter(db, project.id, ref.chapter);
   const position = await statusPosition(db, project.id, status);
   await expireBatches(db);
 

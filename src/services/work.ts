@@ -6,6 +6,15 @@ import { formatRef, parseRef } from "../core/refs.js";
 import type { Actor, Ref } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
+import { ChangesSchema, writeAttrs } from "./attrs.js";
+import {
+  multirange,
+  PageSchema,
+  parseOrInvalid,
+  PrioritySchema,
+  RangesSchema,
+  statusPosition,
+} from "./common.js";
 import type {
   Claim,
   Claimed,
@@ -16,21 +25,8 @@ import type {
 } from "./contract.js";
 
 const DEFAULT_SIZE = 10;
-const MAX_PAGE = 100000;
 /** The index on batches.ref cannot hold much more, so a very fragmented claim takes fewer pages. */
 const MAX_REF = 2000;
-
-const PageSchema = z.number().int().min(1).max(MAX_PAGE);
-const RangesSchema = z
-  .array(
-    z
-      .object({ from: PageSchema, to: PageSchema })
-      .refine(
-        (range) => range.from <= range.to,
-        "a range ends before it starts",
-      ),
-  )
-  .min(1);
 
 const SessionSchema = z.object({
   name: z.string(),
@@ -41,51 +37,18 @@ const SessionSchema = z.object({
 
 const ClaimSchema = z.object({
   size: PageSchema.optional(),
-  ranges: RangesSchema.optional(),
-  minPriority: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+  ranges: RangesSchema.min(1).optional(),
+  minPriority: PrioritySchema.optional(),
   session: SessionSchema,
 });
 
 const UpdatesSchema = z.array(
   z.object({
-    ranges: RangesSchema,
+    ranges: RangesSchema.min(1),
     status: z.string().optional(),
-    attrs: z.record(z.string().min(1), z.string().nullable()).optional(),
+    attrs: ChangesSchema.optional(),
   }),
 );
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const result = schema.safeParse(input);
-  if (!result.success) {
-    const issue = result.error.issues[0];
-    const where = issue === undefined ? "" : issue.path.map(String).join(".");
-    throw new HiveError(
-      "invalid",
-      `${where}: ${issue?.message ?? "invalid input"}`,
-    );
-  }
-  return result.data;
-}
-
-/** The ranges as one int4multirange parameter, such as "{[1,4],[10,25]}". */
-function multirange(ranges: readonly Range[]): string {
-  return `{${ranges.map((r) => `[${String(r.from)},${String(r.to)}]`).join(",")}}`;
-}
-
-async function statusPosition(
-  db: Db,
-  projectId: number,
-  name: string,
-): Promise<number> {
-  const rows = await db.query<{ position: number }>(
-    "select position from statuses where project_id = $1 and name = $2",
-    [projectId, name],
-  );
-  const position = rows[0]?.position;
-  if (position === undefined)
-    throw new HiveError("invalid", `Unknown status "${name}"`);
-  return position;
-}
 
 export const expireBatches: ExpireBatches = async (db) => {
   await db.query("delete from batches where expires_at < now()");
@@ -208,12 +171,12 @@ async function claimChapter(
 
 export const claim: Claim = async (db, actor, request) => {
   const { ref } = request;
-  const data = parse(ClaimSchema, {
+  const data = parseOrInvalid(ClaimSchema, {
     size: request.size,
     ranges: "ranges" in ref ? ref.ranges : undefined,
     minPriority: request.minPriority,
     session: request.session,
-  });
+  }, "Claim");
   await expireBatches(db);
   return db.tx(async (tx) => {
     const project = await findProject(tx, actor, ref.project);
@@ -285,43 +248,17 @@ async function findBatch(db: Db, actor: Actor, batch: string): Promise<Held> {
   return { id: row.id, chapterId: row.chapter_id, projectId: project.id };
 }
 
-/** Writes and removes attributes of the pages of the batch within the ranges. */
-async function writeAttrs(
-  db: Db,
-  held: Held,
-  ranges: string,
-  attrs: Record<string, string | null>,
-): Promise<void> {
-  const entries = Object.entries(attrs);
-  const removed = entries
-    .filter(([, value]) => value === null)
-    .map(([name]) => name);
-  const written = entries.filter(([, value]) => value !== null);
-  await db.query(
-    `delete from attributes a using pages p
-     where p.batch_id = $1 and p.number <@ $2::int4multirange
-       and a.project_id = $3 and a.chapter_id = $4 and a.page = p.number and a.name = any($5::text[])`,
-    [held.id, ranges, held.projectId, held.chapterId, removed],
+/** The pages of the batch within the ranges. */
+async function heldPages(db: Db, held: Held, ranges: string): Promise<number[]> {
+  const rows = await db.query<{ number: number }>(
+    "select number from pages where batch_id = $1 and number <@ $2::int4multirange",
+    [held.id, ranges],
   );
-  await db.query(
-    `insert into attributes (project_id, chapter_id, page, name, value)
-     select $3, $4, p.number, a.name, a.value
-     from pages p cross join unnest($5::text[], $6::text[]) as a(name, value)
-     where p.batch_id = $1 and p.number <@ $2::int4multirange
-     on conflict (project_id, chapter_id, page, name) do update set value = excluded.value`,
-    [
-      held.id,
-      ranges,
-      held.projectId,
-      held.chapterId,
-      written.map(([name]) => name),
-      written.map(([, value]) => value),
-    ],
-  );
+  return rows.map((row) => row.number);
 }
 
 export const release: Release = async (db, actor, batch, updates = []) => {
-  const data = parse(UpdatesSchema, updates);
+  const data = parseOrInvalid(UpdatesSchema, updates, "Updates");
   await expireBatches(db);
   await db.tx(async (tx) => {
     const held = await findBatch(tx, actor, batch);
@@ -334,8 +271,10 @@ export const release: Release = async (db, actor, batch, updates = []) => {
           [status, held.id, ranges],
         );
       }
-      if (update.attrs !== undefined)
-        await writeAttrs(tx, held, ranges, update.attrs);
+      if (update.attrs !== undefined) {
+        const pages = await heldPages(tx, held, ranges);
+        await writeAttrs(tx, { projectId: held.projectId, chapterId: held.chapterId, pages }, update.attrs);
+      }
     }
     // on delete set null frees the pages
     await tx.query("delete from batches where id = $1", [held.id]);

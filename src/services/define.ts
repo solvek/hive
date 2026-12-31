@@ -5,9 +5,9 @@ import { isKey } from "../core/refs.js";
 import type { Actor, Priority } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject, type ProjectAccess } from "./access.js";
-import type { DefineProject, ProjectDefinition } from "./contract.js";
+import { parseOrInvalid, PageSchema, PrioritySchema } from "./common.js";
+import type { DefineProject } from "./contract.js";
 
-const PrioritySchema = z.union([z.literal(0), z.literal(1), z.literal(2)]);
 const KeySchema = z.string().refine(isKey, "a key is 1 to 6 lowercase letters or digits");
 const NameSchema = z.string().trim().min(1);
 const StatusesSchema = z
@@ -19,7 +19,7 @@ const StatusesSchema = z
 const ChapterSchema = z.object({
   key: KeySchema,
   name: NameSchema.optional(),
-  pages: z.number().int().min(1).max(100000).optional(),
+  pages: PageSchema.optional(),
   priority: PrioritySchema.optional(),
 });
 
@@ -58,16 +58,6 @@ interface NewProject {
 
 function invalid(message: string): HiveError {
   return new HiveError("invalid", message);
-}
-
-function parseDefinition(input: ProjectDefinition): Definition {
-  const result = DefinitionSchema.safeParse(input);
-  if (!result.success) {
-    const issue = result.error.issues[0];
-    const where = issue === undefined ? "" : issue.path.map(String).join(".");
-    throw invalid(`${where}: ${issue?.message ?? "invalid project"}`);
-  }
-  return result.data;
 }
 
 /** A new chapter needs its pages. */
@@ -111,11 +101,12 @@ async function insertChapter(
 
 async function createProject(tx: Db, actor: Actor, data: NewProject): Promise<void> {
   const created = await tx.query<{ id: number }>(
-    "insert into projects (owner_id, key, name, paused) values ($1, $2, $3, $4) returning id",
+    "insert into projects (owner_id, key, name, paused) values ($1, $2, $3, $4) on conflict (key) do nothing returning id",
     [actor.userId, data.project, data.name, data.paused ?? false],
   );
   const projectId = created[0]?.id;
-  if (projectId === undefined) throw new Error("insert into projects returned no row");
+  // Another call created the key after this one looked for it.
+  if (projectId === undefined) throw new HiveError("conflict", `Project "${data.project}" already exists`);
 
   await tx.query(
     "insert into statuses (project_id, position, name) select $1, n - 1, s from unnest($2::text[]) with ordinality as u(s, n)",
@@ -134,6 +125,8 @@ async function createProject(tx: Db, actor: Actor, data: NewProject): Promise<vo
 
 /** Statuses and page counts are fixed once pages exist; equal values are accepted. */
 async function changeProject(tx: Db, access: ProjectAccess, data: Definition): Promise<void> {
+  // Changes of one project run one after another, so two calls cannot both add a chapter.
+  await tx.query("select id from projects where id = $1 for no key update", [access.id]);
   const statuses = await tx.query<{ name: string }>(
     "select name from statuses where project_id = $1 order by position",
     [access.id],
@@ -198,7 +191,7 @@ function sameList(stored: string[], wanted: string[]): boolean {
 }
 
 export const defineProject: DefineProject = async (db, actor, input) => {
-  const data = parseDefinition(input);
+  const data = parseOrInvalid(DefinitionSchema, input, "Project");
   await db.tx(async (tx) => {
     const existing = await tx.query<{ id: number }>("select id from projects where key = $1", [
       data.project,
