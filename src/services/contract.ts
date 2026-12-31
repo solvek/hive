@@ -59,7 +59,7 @@ export interface ClaimRequest {
   session: SessionInfo;
 }
 export interface Claimed {
-  batch: string; // "proj-ch-1-8"
+  batch: string; // "proj-ch-1-8#17": the pages, then the number that makes each claim unique
   ranges: Range[];
   expiresAt: Date;
 }

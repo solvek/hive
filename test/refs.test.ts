@@ -7,6 +7,10 @@ describe("keys", () => {
     expect(isKey(key)).toBe(true);
   });
 
+  it("reads a batch reference as its pages", () => {
+    expect(parseRef("p-c-7#12")).toEqual(parseRef("p-c-7"));
+  });
+
   it.each(["", "toolong1", "P", "p-", "a_b", " p"])("rejects %j", (key) => {
     expect(isKey(key)).toBe(false);
   });

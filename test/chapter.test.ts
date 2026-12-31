@@ -108,6 +108,13 @@ describe("chapter page", () => {
     expect(html).toContain("Pages 1-200 of 450");
   });
 
+  it("links each listed page to its own page", async () => {
+    const html = await (await get("/projects/book/ch2", "owner")).text();
+    for (const number of [1, 2, 3, 4, 5]) {
+      expect(html).toContain(`href="/projects/book/ch2/${String(number)}"`);
+    }
+  });
+
   it("shows the progress block and the attributes of the chapter", async () => {
     const html = await (await get("/projects/book/ch2", "owner")).text();
     expect(html).toContain("<h2>Progress</h2>");

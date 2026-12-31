@@ -5,9 +5,11 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { getActor } from "./auth/actor.js";
 import type { Auth } from "./auth/config.js";
+import { authBodyLimit, isPublicAuthPath, limitRegistration, mcpBodyLimit } from "./auth/http.js";
 import { mcpEndpoint } from "./auth/mcp.js";
 import { type ErrorCode, HiveError } from "./core/errors.js";
 import type { Db } from "./db/contract.js";
+import { cleanup } from "./services/cleanup.js";
 import { NAV_PATHS } from "./web/components/layout.js";
 import type { Theme, View, WebVariables } from "./web/contract.js";
 import type { ErrorMessage } from "./web/i18n/app.js";
@@ -69,14 +71,18 @@ export function createApp({ db, auth, cronSecret }: AppOptions): Hono<{ Variable
   const app = new Hono<{ Variables: WebVariables }>();
 
   // Before the view middleware: these need no session, and /mcp must never pass without its token check.
-  app.all("/mcp", (c) => mcpEndpoint(auth, db)(c.req.raw));
-  app.all("/api/auth/*", (c) => auth.handler(c.req.raw));
+  app.all("/mcp", mcpBodyLimit, (c) => mcpEndpoint(auth, db)(c.req.raw));
+  app.post("/api/auth/oauth2/register", authBodyLimit, limitRegistration);
+  app.all("/api/auth/*", authBodyLimit, (c) =>
+    isPublicAuthPath(c.req.path) ? auth.handler(c.req.raw) : c.text("Not Found", 404),
+  );
   app.all("/.well-known/*", (c) => auth.handler(c.req.raw));
   app.get("/api/cron/keepalive", async (c) => {
     if (!isCronAuthorized(c.req.header("authorization"), cronSecret)) {
       return c.text("Unauthorized", 401);
     }
-    await db.query("select 1");
+    // The queries also keep the free database from pausing.
+    await cleanup(db);
     return c.json({ ok: true });
   });
 

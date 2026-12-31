@@ -42,7 +42,33 @@ function transactionDb(client: pg.PoolClient, state: TxState): Db {
   return db;
 }
 
+/** A pool that survives the loss of an idle connection; without a listener the process would end. */
+export function createPool(config: pg.PoolConfig): pg.Pool {
+  const pool = new pg.Pool({ max: 3, connectionTimeoutMillis: 10_000, ...config });
+  pool.on("error", (error) => {
+    console.error(error);
+  });
+  return pool;
+}
+
+const DEADLOCK_RETRIES = 3;
+
+function isDeadlock(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "40P01";
+}
+
+/** PostgreSQL ends one of two deadlocked transactions; it is run again. */
 async function runTransaction<T>(pool: pg.Pool, fn: (db: Db) => Promise<T>): Promise<T> {
+  for (let retry = 0; ; retry++) {
+    try {
+      return await attemptTransaction(pool, fn);
+    } catch (error) {
+      if (retry === DEADLOCK_RETRIES || !isDeadlock(error)) throw error;
+    }
+  }
+}
+
+async function attemptTransaction<T>(pool: pg.Pool, fn: (db: Db) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   const state: TxState = { failed: false };
   let broken: true | undefined;
@@ -68,7 +94,7 @@ async function runTransaction<T>(pool: pg.Pool, fn: (db: Db) => Promise<T>): Pro
 export function createDb(url: string, schema?: string): PgDb {
   const options =
     schema === undefined ? {} : { options: `-c search_path=${SchemaName.parse(schema)}` };
-  const pool = new pg.Pool({ connectionString: url, max: 3, ...options });
+  const pool = createPool({ connectionString: url, ...options });
   return {
     query: (sql, params) => runQuery(pool, sql, params),
     tx: (fn) => runTransaction(pool, fn),

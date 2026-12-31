@@ -84,6 +84,9 @@ function numbers(ranges: readonly Range[]): number[] {
   );
 }
 
+/** A batch reference without the number of its claim: just the pages. */
+const taken = (batch: string): string => batch.replace(/#\d+$/, "");
+
 async function expire(db: TestDb, batch: string): Promise<void> {
   await db.query(
     "update batches set expires_at = now() - interval '1 minute' where ref = $1",
@@ -130,7 +133,7 @@ describe("claim", () => {
         ref: { project: "book" },
         session,
       });
-      batches.push(claimed?.batch ?? "none");
+      batches.push(taken(claimed?.batch ?? "none"));
     }
     expect(batches).toEqual([
       "book-z-1-3",
@@ -150,7 +153,7 @@ describe("claim", () => {
     const claimed = await take(db, {
       ref: pagesOf("c", { from: 1, to: 14 }, { from: 20, to: 20 }),
     });
-    expect(claimed.batch).toBe("book-c-3-14,20");
+    expect(taken(claimed.batch)).toBe("book-c-3-14,20");
     expect(claimed.ranges).toEqual([
       { from: 3, to: 14 },
       { from: 20, to: 20 },
@@ -159,7 +162,7 @@ describe("claim", () => {
       ref: pagesOf("c", { from: 21, to: 30 }),
       size: 3,
     });
-    expect(sized.batch).toBe("book-c-21-23");
+    expect(taken(sized.batch)).toBe("book-c-21-23");
   });
 
   it("stores the session and expires in an hour", async () => {
@@ -185,13 +188,13 @@ describe("claim", () => {
     const db = await open("work_filter");
     await db.query("update pages set status = 1 where number in (2, 3)");
     const byStatus = await take(db, { ref: chapter("b"), status: "doing" });
-    expect(byStatus.batch).toBe("book-b-2-3");
+    expect(taken(byStatus.batch)).toBe("book-b-2-3");
     const urgent = await take(db, {
       ref: { project: "book" },
       minPriority: 2,
       status: "todo",
     });
-    expect(urgent.batch).toBe("book-z-1");
+    expect(taken(urgent.batch)).toBe("book-z-1");
     expect(
       await claim(db, owner, { ref: chapter("c"), minPriority: 2, session }),
     ).toBeNull();
@@ -250,7 +253,7 @@ describe("claim", () => {
       "invalid",
     );
     expect(await batchCount(db)).toBe(0);
-    expect((await claim(db, admin, { ref, session }))?.batch).toBe(
+    expect(taken((await claim(db, admin, { ref, session }))?.batch ?? "")).toBe(
       "book-z-1-3",
     );
   });
@@ -286,14 +289,14 @@ describe("expiry and keep", () => {
       "select round(extract(epoch from expires_at - now()) / 60)::int as minutes from batches",
     );
     expect(rows).toEqual([{ minutes: 60 }]);
-    expect((await take(db, { ref: chapter("z") })).batch).toBe(old.batch);
+    expect(taken((await take(db, { ref: chapter("z") })).batch)).toBe(taken(old.batch));
   });
 
   it("claim takes the pages of an expired batch", async () => {
     const db = await open("work_reclaim");
     const old = await take(db, { ref: chapter("z") });
     await expire(db, old.batch);
-    expect((await take(db, { ref: chapter("z") })).batch).toBe(old.batch);
+    expect(taken((await take(db, { ref: chapter("z") })).batch)).toBe(taken(old.batch));
     expect(await batchCount(db)).toBe(1);
   });
 

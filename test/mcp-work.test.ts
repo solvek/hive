@@ -37,46 +37,45 @@ describe("claim, keep, release", () => {
       size: 3,
       session: { name: "s1", harness: "cli", version: "1.0", attrs: { host: "a" } },
     });
-    expect(claimed).toEqual({ text: "book-a-1-3 60 min left", isError: false });
+    expect(claimed.isError).toBe(false);
+    expect(claimed.text).toMatch(/^book-a-1-3#\d+ 60 min left$/);
+    const batch = claimed.text.split(" ")[0] ?? "";
 
     expect((await callTool(handler, "pages", { ref: "book-a" })).text).toBe("1-3 todo busy\n4 todo");
 
-    expect(await callTool(handler, "keep", { batches: ["book-a-1-3"] })).toEqual({
+    expect(await callTool(handler, "keep", { batches: [batch] })).toEqual({
       text: "ok",
       isError: false,
     });
 
     const released = await callTool(handler, "release", {
-      batch: "book-a-1-3",
+      batch,
       updates: [{ range: "1-2", status: "done", attrs: { note: "checked" } }],
     });
     expect(released).toEqual({ text: "ok", isError: false });
     expect((await callTool(handler, "pages", { ref: "book-a" })).text).toBe("1-2 done\n3-4 todo");
 
-    expect(await callTool(handler, "keep", { batches: ["book-a-1-3"] })).toEqual({
-      text: "expired: book-a-1-3",
+    expect(await callTool(handler, "keep", { batches: [batch] })).toEqual({
+      text: `expired: ${batch}`,
       isError: false,
     });
   });
 
   it("answers none free when no free page is left", async () => {
     const first = await callTool(handler, "claim", { ref: "book-z", session: { name: "s2", harness: "cli", version: "1.0", attrs: {} } });
-    expect(first.text).toBe("book-z-1-3 60 min left");
+    expect(first.text).toMatch(/^book-z-1-3#\d+ 60 min left$/);
 
     expect(await callTool(handler, "claim", { ref: "book-z" })).toEqual({ text: "none free", isError: false });
   });
 
   it("takes a project's highest priority chapter first", async () => {
-    await callTool(handler, "release", { batch: "book-z-1-3" });
-    expect(await callTool(handler, "claim", { ref: "book", size: 2 })).toEqual({
-      text: "book-z-1-2 60 min left",
-      isError: false,
-    });
+    await db.query("delete from batches");
+    expect((await callTool(handler, "claim", { ref: "book", size: 2 })).text).toMatch(/^book-z-1-2#\d+ 60 min left$/);
   });
 
   it("refuses a range text that is not page numbers", async () => {
     const answer = await callTool(handler, "release", {
-      batch: "book-z-1-2",
+      batch: "book-z-1-2#1",
       updates: [{ range: "x-y" }],
     });
     expect(answer).toEqual({ text: "invalid: Bad page range: \"x-y\"", isError: true });
@@ -84,10 +83,10 @@ describe("claim, keep, release", () => {
 
   it("takes the session from the client when the call names none", async () => {
     const claimed = await callTool(handler, "claim", { ref: "book-a", size: 1 });
-    expect(claimed).toEqual({ text: "book-a-1 60 min left", isError: false });
+    expect(claimed.text).toMatch(/^book-a-1#\d+ 60 min left$/);
     const rows = await db.query<{ session_name: string; harness: string; version: string }>(
       "select session_name, harness, version from batches where ref = $1",
-      ["book-a-1"],
+      [claimed.text.split(" ")[0]],
     );
     expect(rows).toEqual([{ session_name: "test-harness", harness: "test-harness", version: "9.8.7" }]);
   });

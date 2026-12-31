@@ -54,9 +54,13 @@ Counts are queried with the indexes; add a counter table only if a measured quer
 
 **Keys** match `[a-z0-9]{1,6}` (no dash: it is the separator). References: `proj`, `proj-ch`, `proj-ch-12`, `proj-ch-45-84,108,168-190`.
 
-**Claiming** is one transaction: insert the batch, then `UPDATE pages ... WHERE (chapter_id, number) IN (SELECT ... FOR UPDATE SKIP LOCKED)`, the range list passed as one `int4multirange`. Two agents can never take the same page. No free pages or a paused project means no batch.
+**Claiming** is one transaction: insert the batch, then `UPDATE pages ... WHERE (chapter_id, number) IN (SELECT ... FOR UPDATE SKIP LOCKED)`, the range list passed as one `int4multirange`. Two agents can never take the same page. No free pages or a paused project means no batch. The claim locks the project row `for share`, so a pause that is being saved stops it.
 
-**Expiry:** a batch lives 60 minutes from the last `keep`. Expired batches are freed by one indexed statement before claims and reads; no scheduled job.
+**Batch references** end with the number of the claim, such as `proj-ch-1-8#17`: the same pages can be claimed again after expiry, and the agent that lost them must not keep or release the new claim. As a reference to pages the number is ignored.
+
+**Deadlocks:** a transaction that PostgreSQL ends with `40P01` is run again, three times at most.
+
+**Expiry:** a batch lives 60 minutes from the last `keep`. Expired batches are freed by one indexed statement before claims and reads; no scheduled job. The daily cron call removes expired sessions, tokens and rate limit rows, and clients nobody has consented to within a day.
 
 ## MCP
 Few tools, short descriptions, plain compact text instead of JSON. A test keeps the whole `tools/list` answer under 8,000 characters.
@@ -85,8 +89,9 @@ scan-f12 120p new:40 done:80
 
 **MCP authorization.** `src/auth/mcp.ts` guards `/mcp`; the consent page is `/consent`.
 - Access tokens are JWTs for 15 minutes. Every call also checks in the database that the user, the client and the consent exist and that the token is not older than the consent, so an ended access stops at once.
+- Over HTTP only the paths that agents call are served (`src/auth/http.ts`); the rest of Better Auth, the admin plugin included, answers 404, so Hive's own rules cannot be bypassed.
 - One scope, `offline_access` (refresh tokens): clients get no profile data. The client credentials grant is off.
-- Dynamic client registration is on (`allowDynamicClientRegistration`), without sign-in. MCP 2026-07-28 prefers Client ID Metadata Documents, but clients of the 2025 versions may only know registration and could not connect at all. The price is that anyone can store a client record with any name. A record gives no access by itself: that takes a user who signs in and consents, PKCE is required, registration is limited to 5 a minute per address, and the consent page shows where the access goes and says that the name is not verified.
+- Dynamic client registration is on (`allowDynamicClientRegistration`), without sign-in. MCP 2026-07-28 prefers Client ID Metadata Documents, but clients of the 2025 versions may only know registration and could not connect at all. The price is that anyone can store a client record with any name. A record gives no access by itself: that takes a user who signs in and consents, PKCE is required, registration is limited to 5 a minute per address, 32 KB per request, a name of 100 characters and 10 redirect URIs, unused records are deleted after a day, and the consent page shows where the access goes and says that the name is not verified.
 - Nobody manages OAuth clients or resources over HTTP (`clientPrivileges`, `resourcePrivileges`); Better Auth lets every signed-in user do it by default.
 
 ## Web and accounts

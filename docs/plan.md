@@ -47,6 +47,20 @@ A task starts when everything in "Needs" is done. "Wave" is the earliest step it
 | [T32](tasks/T32.md) | Release workflow and deploy instructions | Haiku 5.5 | T31 | 9 |
 | [T33](tasks/T33.md) | Security and code review | Sonnet 5.6 | T14, T32 | 10 |
 
+## Fixes after the review (T33)
+Cards for the smaller findings. They share files, so run F8 last and at most one of F2 and F7 at a time.
+
+| Task | What | Model |
+| --- | --- | --- |
+| [F1](tasks/F1.md) | Limits on agent input | Haiku 5.5 |
+| [F2](tasks/F2.md) | Fewer queries on large data | Sonnet 5.6 |
+| [F3](tasks/F3.md) | `define` on a key that is taken | Haiku 5.5 |
+| [F4](tasks/F4.md) | Limit guesses of the current password | Sonnet 5.6 |
+| [F5](tasks/F5.md) | Security headers | Haiku 5.5 |
+| [F6](tasks/F6.md) | No redirect to a client nobody trusts | Sonnet 5.6 |
+| [F7](tasks/F7.md) | Say what an MCP answer left out | Haiku 5.5 |
+| [F8](tasks/F8.md) | One place for repeated code | Haiku 5.5 |
+
 ## Escalation
 A Haiku task that fails twice, or reports that the card is wrong, is started again on Sonnet 5.6 with the report. If Sonnet fails, ask the owner.
 

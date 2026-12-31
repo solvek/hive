@@ -51,7 +51,11 @@ const UpdatesSchema = z.array(
 );
 
 export const expireBatches: ExpireBatches = async (db) => {
-  await db.query("delete from batches where expires_at < now()");
+  // Rows locked by another transaction are left for the next call, so that two calls cannot deadlock.
+  await db.query(
+    `delete from batches where id in
+       (select id from batches where expires_at < now() for update skip locked)`,
+  );
 };
 
 interface ChapterRow {
@@ -86,7 +90,8 @@ function fitting(
   chapter: string,
   ranges: readonly Range[],
 ): Range[] {
-  let length = formatRef({ project, chapter }).length;
+  // 20 characters are left for the number of the batch.
+  let length = formatRef({ project, chapter }).length + 20;
   const kept: Range[] = [];
   for (const range of ranges) {
     // Each range adds its text and one dash or comma.
@@ -160,11 +165,8 @@ async function claimChapter(
       [batch.id, last.to],
     );
   }
-  const ref = formatRef({
-    project: wanted.project,
-    chapter: chapter.key,
-    ranges,
-  });
+  // The number tells this claim from an earlier or later one of the same pages.
+  const ref = `${formatRef({ project: wanted.project, chapter: chapter.key, ranges })}#${String(batch.id)}`;
   await db.query("update batches set ref = $1 where id = $2", [ref, batch.id]);
   return { batch: ref, ranges, expiresAt: batch.expires_at };
 }
@@ -180,7 +182,12 @@ export const claim: Claim = async (db, actor, request) => {
   await expireBatches(db);
   return db.tx(async (tx) => {
     const project = await findProject(tx, actor, ref.project);
-    if (project.paused)
+    // The lock makes a pause that is being saved visible: a claim after it must fail.
+    const state = await tx.query<{ paused: boolean }>(
+      "select paused from projects where id = $1 for share",
+      [project.id],
+    );
+    if (state[0]?.paused !== false)
       throw new HiveError("paused", `Project "${ref.project}" is paused`);
     const status =
       request.status === undefined
@@ -208,11 +215,14 @@ export const claim: Claim = async (db, actor, request) => {
   });
 };
 
+/** A batch reference as it is stored: the ranges in their compact form, with the number of the claim. */
+function storedRef(batch: string): string {
+  const number = /#\d+$/.exec(batch)?.[0] ?? "";
+  return formatRef(parseRef(batch)) + number;
+}
+
 export const keep: Keep = async (db, actor, batches) => {
-  const wanted = batches.map((batch) => ({
-    batch,
-    ref: formatRef(parseRef(batch)),
-  }));
+  const wanted = batches.map((batch) => ({ batch, ref: storedRef(batch) }));
   await expireBatches(db);
   const rows = await db.query<{ ref: string }>(
     `update batches set expires_at = now() + interval '60 minutes'
@@ -240,7 +250,7 @@ async function findBatch(db: Db, actor: Actor, batch: string): Promise<Held> {
   const rows = await db.query<{ id: number; chapter_id: number }>(
     `select b.id, b.chapter_id from batches b join chapters c on c.id = b.chapter_id
      where c.project_id = $1 and b.user_id = $2 and b.ref = $3 for update of b`,
-    [project.id, actor.userId, formatRef(ref)],
+    [project.id, actor.userId, storedRef(batch)],
   );
   const row = rows[0];
   if (row === undefined)

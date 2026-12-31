@@ -155,8 +155,9 @@ describe("from a new user to the progress on the site", () => {
     await call("set", { ref: "scan", attrs: { source: "https://example.org/books" } });
 
     const claimed = await call("claim", { ref: "scan-f1", size: 8, session: { name: "night run" } });
-    expect(claimed).toBe("scan-f1-1-8 60 min left");
-    expect(await call("keep", { batches: ["scan-f1-1-8"] })).toBe("ok");
+    expect(claimed).toMatch(/^scan-f1-1-8#\d+ 60 min left$/);
+    const batch = claimed.split(" ")[0] ?? "";
+    expect(await call("keep", { batches: [batch] })).toBe("ok");
 
     const user = await signIn("ann@example.com", password);
     const working = await get("/projects/scan/f1/3", user);
@@ -165,7 +166,7 @@ describe("from a new user to the progress on the site", () => {
     expect(await get("/projects/scan", user)).toContain("8 (40%)");
 
     const released = await call("release", {
-      batch: "scan-f1-1-8",
+      batch,
       updates: [
         { range: "1-5", status: "done", attrs: { lang: "uk" } },
         { range: "6-8", status: "read" },

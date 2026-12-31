@@ -71,7 +71,7 @@ export const claimTool: ToolDef<typeof claimInput.shape> = {
 };
 
 const keepInput = z.object({
-  batches: z.array(z.string().min(1)).min(1).describe('batch references, such as "scan-f12-1-8"'),
+  batches: z.array(z.string().min(1)).min(1).describe('batch references, such as "scan-f12-1-8#17"'),
 });
 
 export const keepTool: ToolDef<typeof keepInput.shape> = {
@@ -95,7 +95,7 @@ function rangesOf(text: string): Range[] {
 }
 
 const releaseInput = z.object({
-  batch: z.string().min(1).describe('the batch reference, such as "scan-f12-1-8"'),
+  batch: z.string().min(1).describe('the batch reference, such as "scan-f12-1-8#17"'),
   updates: z
     .array(
       z.object({

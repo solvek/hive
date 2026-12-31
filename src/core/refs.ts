@@ -15,7 +15,10 @@ function invalid(text: string): HiveError {
   return new HiveError("invalid", `Bad reference: "${text}"`);
 }
 
-/** Splits at the first two dashes; the third part, which may contain dashes, holds the page ranges. */
+/**
+ * Splits at the first two dashes; the third part, which may contain dashes, holds the page ranges.
+ * A batch reference ends with "#" and the number of its claim; as a reference to pages it is the same.
+ */
 export function parseRef(text: string): Ref {
   const firstDash = text.indexOf("-");
   const project = firstDash === -1 ? text : text.slice(0, firstDash);
@@ -29,7 +32,8 @@ export function parseRef(text: string): Ref {
   if (secondDash === -1) return { project, chapter };
 
   try {
-    return { project, chapter, ranges: parseRanges(rest.slice(secondDash + 1)) };
+    const pages = rest.slice(secondDash + 1).replace(/#\d+$/, "");
+    return { project, chapter, ranges: parseRanges(pages) };
   } catch {
     throw invalid(text);
   }
