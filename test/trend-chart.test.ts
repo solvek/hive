@@ -70,10 +70,21 @@ describe("trend chart", () => {
     const completed = charts(await render(trend))[0] ?? "";
     expect(completed.match(/class="trend-slot[ "]/g)).toHaveLength(SLOTS);
     expect(completed.match(/class="trend-tip"/g)).toHaveLength(4);
-    expect(completed).toContain("1 h 30 min ago: 0");
-    expect(completed).toContain("30 min ago: 8");
-    expect(completed).toContain("now: 10");
+    // The newest half hour starts at 12:00 UTC, which is 14:00 in Kyiv in winter.
+    expect(completed).toContain("12:30–13:00: 0");
+    expect(completed).toContain("13:30–14:00: 8");
+    expect(completed).toContain("14:00–14:30: 10");
     expect(completed).toContain('aria-label="Completed: 10"');
+  });
+
+  it("marks the time axis with the time in Kyiv, in winter and in summer", async () => {
+    const axis = async (end: string): Promise<string[]> => {
+      const html = await render({ ...trend, end: new Date(end) });
+      const x = /<div class="trend-x"[^>]*>(.*?)<\/div>/.exec(html)?.[1] ?? "";
+      return [...x.matchAll(/<span>(.*?)<\/span>/g)].map((match) => match[1] ?? "");
+    };
+    expect(await axis("2030-01-02T12:00:00Z")).toEqual(["14:30", "02:30", "14:30"]);
+    expect(await axis("2030-07-02T20:30:00Z")).toEqual(["00:00", "12:00", "00:00"]);
   });
 
   it("says that there is no data instead of an empty chart", async () => {
@@ -86,7 +97,6 @@ describe("trend chart", () => {
     for (const lang of LANGS) {
       const html = await render(trend, lang);
       expect(html).toContain(trendWords[lang].heading);
-      expect(html).toContain(trendWords[lang].now);
       expect(choices(html)[0]).toBe(progressWords[lang].completed);
     }
   });

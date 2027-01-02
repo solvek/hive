@@ -1,30 +1,18 @@
 /** The chart of the last day: completed pages, or the pages of one status, chosen in one click. */
 import { seriesOf, SLOT_MS, SLOTS } from "../../core/trend.js";
 import type { TrendChartProps } from "../contract.js";
-import type { Lang } from "../i18n/dictionary.js";
 import { progressWords } from "../i18n/progress.js";
 import { trendWords } from "../i18n/trend.js";
 
-const SLOTS_PER_HOUR = (60 * 60 * 1000) / SLOT_MS;
 /** Percent of the plot left free above the highest and below the lowest value. */
 const MARGIN = 4;
 
-/** "1 h 30 min ago" for a half hour that is that many half hours before the present one. */
-function timeAgo(lang: Lang, slots: number): string {
-  const words = trendWords[lang];
-  if (slots === 0) return words.now;
-  const hours = Math.floor(slots / SLOTS_PER_HOUR);
-  const minutes = (slots % SLOTS_PER_HOUR) * (60 / SLOTS_PER_HOUR);
-  const parts = [
-    hours > 0 ? `${String(hours)} ${words.hours}` : "",
-    minutes > 0 ? `${String(minutes)} ${words.minutes}` : "",
-    words.ago,
-  ];
-  return parts.filter((part) => part !== "").join(" ");
-}
+const KYIV_TIME = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Kyiv", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** One step line, scaled to the lowest and highest value it has in the day. */
-function Chart({ lang, label, values }: { lang: Lang; label: string; values: (number | null)[] }) {
+function Chart({ end, label, values }: { end: Date; label: string; values: (number | null)[] }) {
+  /** The time in Kyiv that many half hours after the start of the chart. */
+  const time = (slots: number): string => KYIV_TIME.format(end.getTime() + (slots - (SLOTS - 1)) * SLOT_MS);
   const known = values.filter((value) => value !== null);
   const min = Math.min(...known);
   const max = Math.max(...known);
@@ -72,7 +60,7 @@ function Chart({ lang, label, values }: { lang: Lang; label: string; values: (nu
               {value !== null && (
                 <>
                   <i style={`bottom:${String(100 - top(value))}%`} />
-                  <span class="trend-tip">{`${timeAgo(lang, SLOTS - 1 - index)}: ${String(value)}`}</span>
+                  <span class="trend-tip">{`${time(index)}–${time(index + 1)}: ${String(value)}`}</span>
                 </>
               )}
             </span>
@@ -80,9 +68,9 @@ function Chart({ lang, label, values }: { lang: Lang; label: string; values: (nu
         </div>
       </div>
       <div class="trend-x" aria-hidden="true">
-        <span>{timeAgo(lang, SLOTS)}</span>
-        <span>{timeAgo(lang, SLOTS / 2)}</span>
-        <span>{timeAgo(lang, 0)}</span>
+        <span>{time(0)}</span>
+        <span>{time(SLOTS / 2)}</span>
+        <span>{time(SLOTS)}</span>
       </div>
     </figure>
   );
@@ -109,7 +97,7 @@ export function TrendChart({ view, trend }: TrendChartProps) {
               <label>
                 <input type="radio" name="trend" checked={index === 0} /> <span>{choice.label}</span>
               </label>
-              <Chart lang={view.lang} label={choice.label} values={seriesOf(points, choice.positions)} />
+              <Chart end={trend.end} label={choice.label} values={seriesOf(points, choice.positions)} />
             </>
           ))}
         </div>
