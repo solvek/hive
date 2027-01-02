@@ -1,17 +1,19 @@
-/** The project page: progress, attributes and chapters, with delete, pause and priority of all chapters. The app mounts these routes at "/". */
+/** The project page: progress, its last day, attributes and chapters, with delete, pause and priority of all chapters. The app mounts these routes at "/". */
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { Auth } from "../../../auth/config.js";
 import { HiveError } from "../../../core/errors.js";
 import { isKey } from "../../../core/refs.js";
-import type { Actor, ChapterSummary, Counts, ProjectSummary } from "../../../core/types.js";
+import type { Actor, ChapterSummary, Counts, ProjectSummary, Trend } from "../../../core/types.js";
 import type { ReadOptions } from "../../../services/contract.js";
 import { getProject, listChapters } from "../../../services/read.js";
 import { deleteProject, setPaused, setPriority } from "../../../services/manage.js";
+import { getTrend } from "../../../services/trend.js";
 import { AttributeTable } from "../../components/attribute-table.js";
 import { ConfirmButton } from "../../components/confirm-button.js";
 import { Layout, NAV_PATHS } from "../../components/layout.js";
 import { ProgressBar, ProgressBlock } from "../../components/progress-block.js";
+import { TrendChart } from "../../components/trend-chart.js";
 import type { View, WebVariables } from "../../contract.js";
 import { layoutWords } from "../../i18n/layout.js";
 import { projectWords } from "../../i18n/project.js";
@@ -45,11 +47,12 @@ interface ProjectPageProps {
   view: View;
   project: ProjectSummary;
   chapters: ChapterSummary[];
+  trend: Trend;
   error?: PriorityError | undefined;
   saved?: boolean; // the priority was just changed
 }
 
-function ProjectPage({ view, project, chapters, error, saved }: ProjectPageProps) {
+function ProjectPage({ view, project, chapters, trend, error, saved }: ProjectPageProps) {
   const words = projectWords[view.lang];
   const base = NAV_PATHS.projects;
   const path = `${base}/${project.key}`;
@@ -101,6 +104,7 @@ function ProjectPage({ view, project, chapters, error, saved }: ProjectPageProps
       )}
       {project.paused && <p role="status">{words.paused}</p>}
       <ProgressBlock view={view} counts={countsOf(project.counts)} />
+      <TrendChart view={view} trend={trend} />
 
       <section>
         <h2>{words.attributes}</h2>
@@ -153,12 +157,14 @@ async function renderPage(
   const options: ReadOptions = { counts: true, attrs: "*" };
   const project = await getProject(db, actor, key, options);
   const chapters = await listChapters(db, actor, key, options);
+  const trend = await getTrend(db, actor, key);
   const view = c.get("view");
   return c.html(
     <ProjectPage
       view={view}
       project={project}
       chapters={chapters}
+      trend={trend}
       error={error}
       saved={c.req.method === "GET" && c.req.query("saved") === "1"}
     />,

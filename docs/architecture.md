@@ -50,6 +50,7 @@ Better Auth owns `user`, `session`, `account`, `verification` and the OAuth tabl
 | `batches` | id, chapter_id, user_id, ref, session_name, harness, version, session_attrs (jsonb), claimed_at, expires_at (the last report is an hour before it), claimed_statuses (jsonb) |
 | `batch_history` | id (the batch number), project_id, chapter_id, the batch's session and times, pages (ranges as text), statuses_before, statuses_after, ended_at, outcome (`done`, `rejected`, `expired`), reason |
 | `attributes` | project_id, chapter_id (0 = project), page (0 = none), name, value |
+| `chapter_trend` | chapter_id, slot (start of a half hour), counts (pages by status position) — primary key (chapter_id, slot) |
 
 Counts are queried with the indexes; add a counter table only if a measured query is slow.
 
@@ -64,6 +65,8 @@ Counts are queried with the indexes; add a counter table only if a measured quer
 **Expiry:** a batch lives 60 minutes from the last `keep`. Expired batches are ended before claims and reads; no scheduled job.
 
 **History:** a batch ends by `release` (completed, or rejected when the agent gives a reason) or by expiry; both write a row of `batch_history` in the same transaction. The latest 100 rows of each project owner are kept, the rest deleted at once. Rows go with their chapter or project. The daily cron call removes expired sessions, tokens and rate limit rows, and clients nobody has consented to within a day.
+
+**Trend:** no timer: a cron job runs only once a day on the free plan. Every change of statuses (`set`, `release`, a new or resized chapter) counts the chapter again in the same transaction and writes the row of the present half hour, so the last change in it wins. The chapter row is locked first, so two changes are counted one after another. A half hour without a row repeats the one before; a project is the sum of its chapters, added up when read. Each write drops what is older than the day except the newest such row, which the day starts from: at most 49 rows for a chapter. The charts are HTML and SVG from the server, without script; MCP does not offer the trend.
 
 ## MCP
 Few tools, short descriptions, plain compact text instead of JSON. A test keeps the whole `tools/list` answer under 8,000 characters. The server instructions (`src/mcp/instructions.ts`) tell an agent the work loop and how to write short attributes; a test keeps them under 2,000 characters.

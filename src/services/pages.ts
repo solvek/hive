@@ -1,13 +1,14 @@
 /** Reading pages and changing their status. Claiming and releasing pages are in work.ts. */
 import { z } from "zod";
 import { HiveError } from "../core/errors.js";
-import type { Attrs, AttrQuery, Page, Ref } from "../core/types.js";
+import type { Actor, Attrs, AttrQuery, Page, Ref } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
 import { type AttrRow, pickAttrs } from "./attrs.js";
 import { findChapter, multirange, statusPosition } from "./common.js";
 import type { ListPages, SetStatus } from "./contract.js";
 import { sessionOf, type SessionRow } from "./session.js";
+import { recordTrend } from "./trend.js";
 import { expireBatches } from "./work.js";
 
 const WindowSchema = z.object({
@@ -127,7 +128,13 @@ export const listPages: ListPages = async (db, actor, query) => {
   return rows.map((row) => toPage(row, attrsByPage.get(pageKey(row.chapter_id, row.number))));
 };
 
-export const setStatus: SetStatus = async (db, actor, ref, status) => {
+/** Sets the status and names the chapters where a page changed, which the caller records with recordTrend. */
+export async function changeStatus(
+  db: Db,
+  actor: Actor,
+  ref: Ref,
+  status: string,
+): Promise<{ pages: number; chapters: number[] }> {
   const project = await findProject(db, actor, ref.project);
   if ("chapter" in ref) await findChapter(db, project.id, ref.chapter);
   const position = await statusPosition(db, project.id, status);
@@ -136,12 +143,19 @@ export const setStatus: SetStatus = async (db, actor, ref, status) => {
   const { where, params } = refFilter(project.id, ref);
   params.push(position);
   const n = params.length;
-  const changed = await db.query<{ number: number }>(
+  const changed = await db.query<{ chapter_id: number }>(
     `update pages p set status = $${String(n)}
      from chapters c
      where c.id = p.chapter_id and ${where.join(" and ")} and p.status <> $${String(n)}
-     returning p.number`,
+     returning p.chapter_id`,
     params,
   );
-  return changed.length;
-};
+  return { pages: changed.length, chapters: [...new Set(changed.map((row) => row.chapter_id))] };
+}
+
+export const setStatus: SetStatus = async (db, actor, ref, status) =>
+  db.tx(async (tx) => {
+    const changed = await changeStatus(tx, actor, ref, status);
+    await recordTrend(tx, changed.chapters);
+    return changed.pages;
+  });

@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { type Auth, createAuth } from "../src/auth/config.js";
 import type { Actor, SessionInfo } from "../src/core/types.js";
+import { applyChanges } from "../src/services/changes.js";
 import { defineProject } from "../src/services/define.js";
+import { setStatus } from "../src/services/pages.js";
 import { claim } from "../src/services/work.js";
 import type { View, WebVariables } from "../src/web/contract.js";
 import { chapterWords } from "../src/web/i18n/chapter.js";
@@ -121,6 +123,18 @@ describe("chapter page", () => {
     expect(html).toMatch(/<\/h1><progress /);
     expect(html).toContain('<td class="num">5</td>');
     expect(html).toContain("<p>No attributes.</p>");
+  });
+
+  it("charts the last day of this chapter", async () => {
+    await applyChanges(db, owner, [
+      { ref: { project: "book", chapter: "ch2", ranges: [{ from: 5, to: 5 }] }, status: "done" },
+    ]);
+    const html = await (await get("/projects/book/ch2", "owner")).text();
+    expect(html.match(/<section class="trend">/g)).toHaveLength(1);
+    // One page of this chapter, whatever the others hold.
+    expect(html).toContain('aria-label="Completed: 1"');
+    expect(html).toContain('aria-label="todo: 4"');
+    await setStatus(db, owner, { project: "book", chapter: "ch2" }, "todo");
   });
 
   it("priority can be changed", async () => {

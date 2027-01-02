@@ -71,12 +71,14 @@ Optimized both for agents and for the web interface:
 8. A chapter nobody has worked on can be deleted or get another page count.
 
 ## Monitoring
+**History:** every half hour in which the statuses of a chapter changed, Hive records how many of its pages are in each status; a half hour without a record kept the previous values. The last 24 hours are kept, the older records are overwritten.
+
 **Project list:** code and name, priority, overall progress (total pages; pages in work and %; pages in each status and %; a progress bar of completed pages with %). A click opens the project.
 
 **Batches:** a section beside the projects with two lists. In work: pages, chapter and project (all clickable), the session working on each, stage, priority, when it was taken, its last report and when it runs out. Recent: the latest 100 ended batches of the user with the same data and what became of each: completed, rejected with the agent's reason, or expired. Older records are deleted.
 
-**Project:** overall progress; chapters with their progress; attribute table (long values collapse and expand, URLs are clickable); delete; pause (no new batches, current ones are finished); change the priority of all chapters at once. A click on a chapter opens it.
+**Project:** overall progress; a chart of the last 24 hours, the sum over its chapters, as on the chapter page; chapters with their progress; attribute table (long values collapse and expand, URLs are clickable); delete; pause (no new batches, current ones are finished); change the priority of all chapters at once. A click on a chapter opens it.
 
-**Chapter:** progress; attribute table; priority (`low`, `normal` by default, `high`) with the ability to change it; pages (number, status, occupation). A click on a page opens it.
+**Chapter:** progress; a chart of the last 24 hours, of completed pages by default and of any other status in one click; attribute table; priority (`low`, `normal` by default, `high`) with the ability to change it; pages (number, status, occupation). A click on a page opens it.
 
 **Page:** number, status, occupation; the session working on it (session name, harness, version, other available attributes of the session or MCP client); attribute table.

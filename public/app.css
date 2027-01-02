@@ -443,6 +443,164 @@ progress::-moz-progress-bar {
   border-radius: 999px;
 }
 
+/* The last day: a choice of the figure, then its chart. Only the chart that follows the checked
+   choice shows, so no script is needed. */
+.trend-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: 48rem;
+}
+
+.trend-choices label {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.trend-choices label:has(input:checked) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.trend-choices label:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.trend-choices input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The values at the left, the plot, and the times under it. The room above it is for the tip. */
+.trend-chart {
+  display: none;
+  order: 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+  width: 100%;
+  margin: 0.25rem 0 0.75rem;
+  padding: 2rem 1rem 0.5rem 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.trend-choices label:has(input:checked) + .trend-chart {
+  display: grid;
+}
+
+.trend-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 2ch;
+  height: 10rem;
+  text-align: right;
+  line-height: 0.8rem;
+}
+
+.trend-y:has(.trend-flat) {
+  justify-content: center;
+}
+
+.trend-y,
+.trend-x {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-plot {
+  position: relative;
+  height: 10rem;
+}
+
+.trend-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.trend-plot path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.trend-plot path.trend-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.trend-slots {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.trend-slot {
+  position: relative;
+  flex: 1;
+}
+
+.trend-slot i {
+  display: none;
+  position: absolute;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: 0 0 -4px -4px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+
+.trend-tip {
+  display: none;
+  position: absolute;
+  top: -1.75rem;
+  left: 0;
+  white-space: nowrap;
+  font-size: 0.85rem;
+}
+
+.trend-slot.late .trend-tip {
+  left: auto;
+  right: 0;
+}
+
+.trend-slot:hover::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 1px solid var(--muted);
+}
+
+.trend-slot:hover i,
+.trend-slot:hover .trend-tip,
+.trend-slot:last-child i {
+  display: block;
+}
+
+.trend-x {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+}
+
 /* The controls of a page under its title, in one row where they fit. */
 .actions {
   display: flex;

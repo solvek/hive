@@ -6,7 +6,8 @@ import type { Ref } from "../core/types.js";
 import { setAttrs } from "./attrs.js";
 import { MAX_WRITE_VOLUME } from "./common.js";
 import type { ApplyChanges, Change } from "./contract.js";
-import { setStatus } from "./pages.js";
+import { changeStatus } from "./pages.js";
+import { recordTrend } from "./trend.js";
 
 /** The most changes one call may hold. */
 export const MAX_CHANGES = 1000;
@@ -35,15 +36,18 @@ export const applyChanges: ApplyChanges = async (db, actor, changes) => {
   checkVolume(changes);
   return db.tx(async (tx) => {
     const done: number[] = [];
+    // Recorded once at the end, however many changes a chapter gets.
+    const touched: number[] = [];
     for (const { ref, status, attrs } of changes) {
       try {
         if (attrs === undefined && status === undefined) throw new HiveError("invalid", "set needs attrs or status");
         if (status !== undefined && !("chapter" in ref)) {
           throw new HiveError("invalid", "status needs a chapter or pages");
         }
-        const changed = status === undefined ? undefined : await setStatus(tx, actor, ref, status);
+        const changed = status === undefined ? undefined : await changeStatus(tx, actor, ref, status);
+        touched.push(...(changed?.chapters ?? []));
         if (attrs !== undefined) await setAttrs(tx, actor, ref, attrs);
-        done.push(changed ?? namedPages(ref));
+        done.push(changed?.pages ?? namedPages(ref));
       } catch (error) {
         // Of many changes, the answer says which one was refused; none of them is kept.
         if (error instanceof HiveError && changes.length > 1) {
@@ -52,6 +56,7 @@ export const applyChanges: ApplyChanges = async (db, actor, changes) => {
         throw error;
       }
     }
+    await recordTrend(tx, touched);
     return done;
   });
 };

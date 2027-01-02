@@ -7,6 +7,7 @@ import type { Actor, Ref } from "../core/types.js";
 import type { Db } from "../db/contract.js";
 import { findProject } from "./access.js";
 import { closeBatches } from "./history.js";
+import { recordTrend } from "./trend.js";
 import { ChangesSchema, writeAttrs } from "./attrs.js";
 import {
   findChapter,
@@ -375,21 +376,24 @@ export const release: Release = async (db, actor, batch, updates = [], reason) =
   const ignored = await db.tx(async (tx) => {
     const held = await findBatch(tx, actor, batch);
     const left: Range[] = [];
+    let changed = false;
     for (const update of data) {
       const ranges = multirange(update.ranges);
       const pages = await heldPages(tx, held, ranges);
       left.push(...notHeld(update.ranges, pages));
       if (update.status !== undefined) {
         const status = await statusPosition(tx, held.projectId, update.status);
-        await tx.query(
-          "update pages set status = $1 where batch_id = $2 and number <@ $3::int4multirange",
+        const rows = await tx.query(
+          "update pages set status = $1 where batch_id = $2 and number <@ $3::int4multirange and status <> $1 returning 1",
           [status, held.id, ranges],
         );
+        changed ||= rows.length > 0;
       }
       if (update.attrs !== undefined) {
         await writeAttrs(tx, { projectId: held.projectId, chapterId: held.chapterId, pages }, update.attrs);
       }
     }
+    if (changed) await recordTrend(tx, [held.chapterId]);
     await closeBatches(tx, [held.id], why === "" ? "done" : "rejected", why === "" ? undefined : why);
     return mergeRanges(left);
   });

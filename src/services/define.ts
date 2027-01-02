@@ -15,6 +15,7 @@ import {
 } from "./common.js";
 import type { DefineProject, DefineResult } from "./contract.js";
 import { expireBatches } from "./work.js";
+import { recordTrend } from "./trend.js";
 
 const KeySchema = z.string().refine(isKey, "a key is 1 to 6 lowercase letters or digits");
 const NameSchema = z
@@ -122,7 +123,7 @@ async function insertChapter(
   tx: Db,
   projectId: number,
   chapter: { key: string; name: string; priority: Priority; pages: number },
-): Promise<void> {
+): Promise<number> {
   const inserted = await tx.query<{ id: number }>(
     "insert into chapters (project_id, key, name, priority, page_count) values ($1, $2, $3, $4, $5) returning id",
     [projectId, chapter.key, chapter.name, chapter.priority, chapter.pages],
@@ -133,6 +134,7 @@ async function insertChapter(
     "insert into pages (chapter_id, number) select $1, g from generate_series(1, $2) g",
     [chapterId, chapter.pages],
   );
+  return chapterId;
 }
 
 async function createProject(tx: Db, actor: Actor, data: NewProject): Promise<void> {
@@ -150,14 +152,18 @@ async function createProject(tx: Db, actor: Actor, data: NewProject): Promise<vo
     [projectId, data.statuses, data.final],
   );
 
+  const added: number[] = [];
   for (const chapter of data.chapters) {
-    await insertChapter(tx, projectId, {
-      key: chapter.key,
-      name: chapter.name ?? chapter.key,
-      priority: chapter.priority ?? data.priority ?? 1,
-      pages: chapter.pages,
-    });
+    added.push(
+      await insertChapter(tx, projectId, {
+        key: chapter.key,
+        name: chapter.name ?? chapter.key,
+        priority: chapter.priority ?? data.priority ?? 1,
+        pages: chapter.pages,
+      }),
+    );
   }
+  await recordTrend(tx, added);
 }
 
 /**
@@ -209,6 +215,7 @@ async function changeProject(tx: Db, projectId: number, data: Definition): Promi
   );
   const known = new Map(chapters.map((row) => [row.key, row]));
   const added: NewChapter[] = [];
+  const recounted: number[] = []; // chapters whose pages by status are new
   let grown = 0;
   for (const chapter of data.chapters) {
     const stored = known.get(chapter.key);
@@ -222,6 +229,7 @@ async function changeProject(tx: Db, projectId: number, data: Definition): Promi
       await requireUntouched(tx, stored.id, chapter.key);
       grown += Math.max(0, chapter.pages - stored.page_count);
       await resizeChapter(tx, stored.id, stored.page_count, chapter.pages);
+      recounted.push(stored.id);
     }
   }
   checkNewPages(added, grown);
@@ -247,12 +255,14 @@ async function changeProject(tx: Db, projectId: number, data: Definition): Promi
   }
 
   for (const chapter of added) {
-    await insertChapter(tx, projectId, {
-      key: chapter.key,
-      name: chapter.name ?? chapter.key,
-      priority: chapter.priority ?? data.priority ?? 1,
-      pages: chapter.pages,
-    });
+    recounted.push(
+      await insertChapter(tx, projectId, {
+        key: chapter.key,
+        name: chapter.name ?? chapter.key,
+        priority: chapter.priority ?? data.priority ?? 1,
+        pages: chapter.pages,
+      }),
+    );
   }
   for (const chapter of data.chapters) {
     const stored = known.get(chapter.key);
@@ -267,6 +277,7 @@ async function changeProject(tx: Db, projectId: number, data: Definition): Promi
       ]);
     }
   }
+  await recordTrend(tx, recounted);
 }
 
 function sameList(stored: string[], wanted: string[]): boolean {

@@ -8,7 +8,7 @@
  */
 import type { Db } from "../db/contract.js";
 import type {
-  Actor, Attrs, AttrQuery, ChapterSummary, Page, Priority, ProjectSummary, Ref, SessionInfo,
+  Actor, Attrs, AttrQuery, ChapterSummary, Page, Priority, ProjectSummary, Ref, SessionInfo, Trend,
 } from "../core/types.js";
 import type { Range } from "../core/ranges.js";
 
@@ -45,6 +45,9 @@ export type DeleteProject = (db: Db, actor: Actor, project: string) => Promise<v
 export type SetPaused = (db: Db, actor: Actor, project: string, paused: boolean) => Promise<void>;
 /** chapter omitted: all chapters of the project. */
 export type SetPriority = (db: Db, actor: Actor, project: string, priority: Priority, chapter?: string) => Promise<void>;
+
+/** The last day of a project, or of one chapter of it. `now` is for tests. */
+export type GetTrend = (db: Db, actor: Actor, project: string, options?: { chapter?: string; now?: Date }) => Promise<Trend>;
 
 export interface PageQuery {
   ref: Ref; // chapter or ranges; a project ref means all its chapters

@@ -1,17 +1,19 @@
-/** The chapter page: progress, attributes, priority with its form, and the pages 200 at a time. The app mounts these routes at "/". */
+/** The chapter page: progress, its last day, attributes, priority with its form, and the pages 200 at a time. The app mounts these routes at "/". */
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Auth } from "../../../auth/config.js";
 import type { Db } from "../../../db/contract.js";
 import { HiveError } from "../../../core/errors.js";
 import { isKey } from "../../../core/refs.js";
-import type { Actor, Attrs, Counts, Page, Priority } from "../../../core/types.js";
+import type { Actor, Attrs, Counts, Page, Priority, Trend } from "../../../core/types.js";
 import { setPriority } from "../../../services/manage.js";
 import { listPages } from "../../../services/pages.js";
 import { getProject, listChapters } from "../../../services/read.js";
+import { getTrend } from "../../../services/trend.js";
 import { AttributeTable } from "../../components/attribute-table.js";
 import { Layout, NAV_PATHS } from "../../components/layout.js";
 import { ProgressBar, ProgressBlock } from "../../components/progress-block.js";
+import { TrendChart } from "../../components/trend-chart.js";
 import type { View, WebVariables } from "../../contract.js";
 import { chapterWords } from "../../i18n/chapter.js";
 import { layoutWords } from "../../i18n/layout.js";
@@ -46,6 +48,7 @@ interface ChapterData {
   priority: Priority;
   attrs: Attrs;
   counts: Counts;
+  trend: Trend;
   pages: Page[];
   offset: number;
 }
@@ -87,6 +90,7 @@ async function loadChapter(
       priority: chapter.priority,
       attrs: chapter.attrs ?? {},
       counts: chapter.counts,
+      trend: await getTrend(db, actor, projectKey, { chapter: chapterKey }),
       pages,
       offset,
     };
@@ -97,8 +101,8 @@ async function loadChapter(
 }
 
 function ChapterPage(props: ChapterPageProps) {
-  const { view, projectKey, chapterKey, projectName, name, priority, attrs, counts, pages, offset, error, saved } =
-    props;
+  const { view, projectKey, chapterKey, projectName, name, priority, attrs, counts, trend, pages } = props;
+  const { offset, error, saved } = props;
   const words = chapterWords[view.lang];
   const path = chapterPath(projectKey, chapterKey);
   const total = counts.total;
@@ -142,6 +146,7 @@ function ChapterPage(props: ChapterPageProps) {
         </p>
       )}
       <ProgressBlock view={view} counts={counts} />
+      <TrendChart view={view} trend={trend} />
 
       <section>
         <h2>{words.attributes}</h2>

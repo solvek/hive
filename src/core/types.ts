@@ -60,3 +60,10 @@ export interface Page {
   session?: SessionInfo;
   attrs?: Attrs;
 }
+/** The pages of a chapter or a project by status over the last day. */
+export interface Trend {
+  end: Date; // the start of the newest half hour
+  statuses: { name: string; final: boolean }[]; // in the project's status order
+  /** One for each half hour, oldest first: pages by status position; null: nothing recorded yet. */
+  points: (number[] | null)[];
+}

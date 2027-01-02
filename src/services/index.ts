@@ -9,3 +9,4 @@ export { countProjects, getProject, listChapters, listProjects } from "./read.js
 export { applyChanges } from "./changes.js";
 export { listBatches, listEndedBatches } from "./batches.js";
 export { claim, expireBatches, keep, release } from "./work.js";
+export { getTrend } from "./trend.js";

@@ -113,6 +113,16 @@ describe("project page", () => {
     expect(html.match(/class="progress"/g)).toHaveLength(3);
   });
 
+  it("charts the last day of the whole project, and of no chapter on its own", async () => {
+    asActor(owner);
+    const html = await (await get("/projects/book")).text();
+    expect(html.match(/<section class="trend">/g)).toHaveLength(1);
+    expect(html.indexOf('<section class="trend">')).toBeLessThan(html.indexOf("First chapter"));
+    // 4 pages of one chapter and 2 of the other.
+    expect(html).toContain('aria-label="todo: 6"');
+    expect(html).toContain('aria-label="Completed: 0"');
+  });
+
   it("has the controls under the title, the priority applying on choice", async () => {
     asActor(owner);
     const html = await (await get("/projects/book")).text();
